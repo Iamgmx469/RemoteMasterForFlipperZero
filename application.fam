@@ -1,0 +1,11 @@
+App(
+    appid="remote_master",
+    name="Remote Master",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="remote_master_app",
+    stack_size=8 * 1024,
+    fap_category="Infrared",
+    fap_version="0.1",
+    fap_author="Iamgmx469",
+    fap_description="Browse, organise and transmit saved infrared remote commands.",
+)
