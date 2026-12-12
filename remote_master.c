@@ -4,7 +4,7 @@
  * First milestone:
  *  - Browse .ir files on the SD card
  *  - List saved commands in a selected remote/database
- *  - Parse and transmit decoded and raw IR commands using the native IR signal library
+ *  - Transmit decoded and raw IR commands using firmware-exported APIs
  *
  * New signal capture is currently performed with the built-in Infrared app.
  * Save captures as .ir files under /ext/infrared and browse them here.
@@ -24,13 +24,24 @@
 #include <flipper_format/flipper_format.h>
 #include <infrared.h>
 #include <infrared_transmit.h>
-#include <infrared_signal.h>
 
 #define TAG "RemoteMaster"
 #define IR_DIR EXT_PATH("infrared")
 #define MAX_SIGNALS 2048
-#define IR_FILE_HEADER "IR signals file"
-#define IR_FILE_VERSION 1
+#define MAX_TIMINGS 1024
+
+typedef struct {
+    bool is_raw;
+    InfraredProtocol protocol;
+    uint8_t address[4];
+    uint8_t command[4];
+    uint8_t address_len;
+    uint8_t command_len;
+    uint32_t frequency;
+    float duty_cycle;
+    uint32_t timings[MAX_TIMINGS];
+    size_t timings_size;
+} ParsedSignal;
 
 typedef struct {
     Gui* gui;
@@ -43,6 +54,14 @@ typedef struct {
     size_t signal_count;
     bool showing_signals;
 } RemoteMaster;
+
+static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length) {
+    uint32_t value = 0;
+    for(uint8_t i = 0; i < length && i < 4; i++) {
+        value |= ((uint32_t)bytes[i]) << (8U * i);
+    }
+    return value;
+}
 
 static void show_message(RemoteMaster* app, const char* title, const char* body) {
     DialogMessage* message = dialog_message_alloc();
@@ -66,22 +85,14 @@ static void clear_signal_names(RemoteMaster* app) {
 
 static bool scan_signal_names(RemoteMaster* app) {
     clear_signal_names(app);
-    FlipperFormat* format = flipper_format_buffered_file_alloc(app->storage);
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
     FuriString* name = furi_string_alloc();
-    FuriString* header = furi_string_alloc();
-    uint32_t version = 0;
     size_t capacity = 0;
-    bool opened = flipper_format_buffered_file_open_existing(
+    bool opened = flipper_format_file_open_existing(
         format, furi_string_get_cstr(app->selected_file));
-    bool valid_header = false;
 
-    if(opened && flipper_format_read_header(format, header, &version)) {
-        valid_header = furi_string_equal(header, IR_FILE_HEADER) &&
-                       version == IR_FILE_VERSION;
-    }
-
-    if(valid_header) {
-        while(infrared_signal_read_name(format, name) == InfraredErrorCodeNone) {
+    if(opened && flipper_format_rewind(format)) {
+        while(flipper_format_read_string(format, "name", name)) {
             if(app->signal_count >= MAX_SIGNALS) break;
             if(app->signal_count == capacity) {
                 size_t next_capacity = capacity ? capacity * 2 : 24;
@@ -95,31 +106,98 @@ static bool scan_signal_names(RemoteMaster* app) {
         }
     }
 
-    if(opened) flipper_format_buffered_file_close(format);
-    furi_string_free(header);
+    if(opened) flipper_format_file_close(format);
     furi_string_free(name);
     flipper_format_free(format);
     return app->signal_count > 0;
 }
 
-static bool transmit_signal(RemoteMaster* app, size_t index) {
-    InfraredSignal* signal = infrared_signal_alloc();
-    FlipperFormat* format = flipper_format_buffered_file_alloc(app->storage);
-    bool opened = flipper_format_buffered_file_open_existing(
-        format, furi_string_get_cstr(app->selected_file));
+static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) {
+    memset(signal, 0, sizeof(ParsedSignal));
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
+    FuriString* value = furi_string_alloc();
+    FuriString* type = furi_string_alloc();
+    FuriString* protocol_name = furi_string_alloc();
+    bool opened = false;
+    bool ok = false;
 
-    bool ok = opened &&
-              infrared_signal_search_by_index_and_read(signal, format, index) ==
-                  InfraredErrorCodeNone;
+    do {
+        opened = flipper_format_file_open_existing(
+            format, furi_string_get_cstr(app->selected_file));
+        if(!opened || !flipper_format_rewind(format)) break;
 
-    if(opened) flipper_format_buffered_file_close(format);
+        for(size_t i = 0; i <= index; i++) {
+            if(!flipper_format_read_string(format, "name", value)) {
+                furi_string_set_str(value, "");
+                break;
+            }
+        }
+        if(furi_string_empty(value)) break;
+        if(!flipper_format_read_string(format, "type", type)) break;
+
+        if(furi_string_equal_str(type, "raw")) {
+            uint32_t timing_count = 0;
+            if(!flipper_format_read_uint32(format, "frequency", &signal->frequency, 1)) break;
+            if(!flipper_format_read_float(format, "duty_cycle", &signal->duty_cycle, 1)) break;
+            if(!flipper_format_get_value_count(format, "data", &timing_count)) break;
+            if(timing_count == 0 || timing_count > MAX_TIMINGS) break;
+            if(!flipper_format_read_uint32(format, "data", signal->timings, timing_count)) break;
+            signal->is_raw = true;
+            signal->timings_size = timing_count;
+            ok = true;
+        } else if(furi_string_equal_str(type, "parsed")) {
+            if(!flipper_format_read_string(format, "protocol", protocol_name)) break;
+            InfraredProtocol protocol =
+                infrared_get_protocol_by_name(furi_string_get_cstr(protocol_name));
+            if(!infrared_is_protocol_valid(protocol)) break;
+
+            uint8_t address_len = infrared_get_protocol_address_length(protocol);
+            uint8_t command_len = infrared_get_protocol_command_length(protocol);
+            if(address_len == 0 || address_len > 4 || command_len == 0 || command_len > 4) break;
+            if(!flipper_format_read_hex(format, "address", signal->address, address_len)) break;
+            if(!flipper_format_read_hex(format, "command", signal->command, command_len)) break;
+
+            signal->protocol = protocol;
+            signal->address_len = address_len;
+            signal->command_len = command_len;
+            signal->is_raw = false;
+            ok = true;
+        }
+    } while(false);
+
+    if(opened) flipper_format_file_close(format);
+    furi_string_free(value);
+    furi_string_free(type);
+    furi_string_free(protocol_name);
     flipper_format_free(format);
+    return ok;
+}
 
+static bool transmit_signal(RemoteMaster* app, size_t index) {
+    ParsedSignal* signal = malloc(sizeof(ParsedSignal));
+    if(!signal) return false;
+
+    bool ok = parse_signal(app, index, signal);
     if(ok) {
-        infrared_signal_transmit(signal);
+        if(signal->is_raw) {
+            infrared_send_raw_ext(
+                signal->timings,
+                signal->timings_size,
+                true,
+                signal->frequency,
+                signal->duty_cycle);
+        } else {
+            InfraredMessage message = {
+                .protocol = signal->protocol,
+                .address = bytes_to_u32_le(signal->address, signal->address_len),
+                .command = bytes_to_u32_le(signal->command, signal->command_len),
+                .repeat = false,
+            };
+            infrared_send(&message, 2);
+        }
     }
 
-    infrared_signal_free(signal);
+    free(signal);
     return ok;
 }
 
