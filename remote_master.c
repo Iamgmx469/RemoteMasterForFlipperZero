@@ -28,7 +28,7 @@
 #define TAG "RemoteMaster"
 #define IR_DIR EXT_PATH("infrared")
 #define MAX_SIGNALS 2048
-#define MAX_TIMINGS 1024
+#define MAX_TIMINGS 8192
 
 typedef struct {
     bool is_raw;
@@ -39,7 +39,7 @@ typedef struct {
     uint8_t command_len;
     uint32_t frequency;
     float duty_cycle;
-    uint32_t timings[MAX_TIMINGS];
+    uint32_t* timings;
     size_t timings_size;
 } ParsedSignal;
 
@@ -141,7 +141,13 @@ static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) 
             if(!flipper_format_read_float(format, "duty_cycle", &signal->duty_cycle, 1)) break;
             if(!flipper_format_get_value_count(format, "data", &timing_count)) break;
             if(timing_count == 0 || timing_count > MAX_TIMINGS) break;
-            if(!flipper_format_read_uint32(format, "data", signal->timings, timing_count)) break;
+            signal->timings = malloc(sizeof(uint32_t) * timing_count);
+            if(!signal->timings) break;
+            if(!flipper_format_read_uint32(format, "data", signal->timings, timing_count)) {
+                free(signal->timings);
+                signal->timings = NULL;
+                break;
+            }
             signal->is_raw = true;
             signal->timings_size = timing_count;
             ok = true;
@@ -197,6 +203,7 @@ static bool transmit_signal(RemoteMaster* app, size_t index) {
         }
     }
 
+    free(signal->timings);
     free(signal);
     return ok;
 }
