@@ -4,7 +4,7 @@
  * First milestone:
  *  - Browse .ir files on the SD card
  *  - List saved commands in a selected remote/database
- *  - Transmit decoded and raw IR commands using firmware-exported APIs
+ *  - Parse and transmit decoded and raw IR commands using the native IR signal library
  *
  * New signal capture is currently performed with the built-in Infrared app.
  * Save captures as .ir files under /ext/infrared and browse them here.
@@ -31,19 +31,6 @@
 #define MAX_SIGNALS 2048
 #define IR_FILE_HEADER "IR signals file"
 #define IR_FILE_VERSION 1
-
-typedef struct {
-    bool is_raw;
-    InfraredProtocol protocol;
-    uint8_t address[4];
-    uint8_t command[4];
-    uint8_t address_len;
-    uint8_t command_len;
-    uint32_t frequency;
-    float duty_cycle;
-    uint32_t timings[MAX_TIMINGS];
-    size_t timings_size;
-} ParsedSignal;
 
 typedef struct {
     Gui* gui;
