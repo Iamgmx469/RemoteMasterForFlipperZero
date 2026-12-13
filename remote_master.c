@@ -975,6 +975,8 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
     else if(app->screen == ScreenManage) draw_manage(canvas, app);
     else if(app->screen == ScreenConfirmRemove) draw_confirm_remove(canvas, app);
+    else if(app->screen == ScreenDpadAssign) draw_dpad_assign(canvas, app);
+    else if(app->screen == ScreenDpadChoose) draw_dpad_choose(canvas, app);
     else draw_learn(canvas, app);
 }
 
