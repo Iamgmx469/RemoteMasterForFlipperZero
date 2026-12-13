@@ -236,6 +236,14 @@ static void text_input_result(void* context) {
         FS_Error result = storage_common_rename(
             app->storage, app->rename_old_path, new_path);
         if(result == FSE_OK) {
+            char old_layout[160];
+            char new_layout[160];
+            int old_len = snprintf(old_layout, sizeof(old_layout), "%s.layout", app->rename_old_path);
+            int new_len = snprintf(new_layout, sizeof(new_layout), "%s.layout", new_path);
+            if(old_len > 0 && new_len > 0 &&
+               (size_t)old_len < sizeof(old_layout) && (size_t)new_len < sizeof(new_layout)) {
+                storage_common_rename(app->storage, old_layout, new_layout);
+            }
             furi_string_set_str(app->selected_file, new_path);
             show_message(app, "REMOTE RENAMED", "Remote name updated.");
             app->screen = ScreenManage;
