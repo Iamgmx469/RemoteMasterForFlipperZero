@@ -74,6 +74,7 @@ typedef struct {
 } RemoteViewModel;
 
 static void refresh_view(RemoteMaster* app);
+static void show_home(RemoteMaster* app);
 static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
 static bool scan_signal_names(RemoteMaster* app);
@@ -183,7 +184,7 @@ static void text_input_result(void* context) {
                 new_name[out++] = '_';
             }
         }
-        while(out > 0 && new_name[out - 1] == '_') new_name[--out] = '\\0';
+        while(out > 0 && new_name[out - 1] == '_') new_name[--out] = '\0';
         if(out == 0) {
             show_message(app, "INVALID NAME", "Enter a remote name.");
             return;
@@ -191,7 +192,9 @@ static void text_input_result(void* context) {
         char new_path[128];
         snprintf(new_path, sizeof(new_path), "%s/%s.ir", IR_DIR, new_name);
         if(strcmp(new_path, app->rename_old_path) == 0) {
-            show_home(app);
+            app->screen = ScreenSignals;
+            view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+            refresh_view(app);
             return;
         }
         FS_Error result = storage_common_rename(
@@ -269,7 +272,7 @@ static void request_remote_rename(RemoteMaster* app) {
     if(len > 3 && strcmp(base + len - 3, ".ir") == 0) len -= 3;
     if(len >= sizeof(app->device_name)) len = sizeof(app->device_name) - 1;
     memcpy(app->device_name, base, len);
-    app->device_name[len] = '\\0';
+    app->device_name[len] = '\0';
     for(size_t i = 0; i < len; i++) if(app->device_name[i] == '_') app->device_name[i] = ' ';
     app->text_stage = TextStageRenameDevice;
     text_input_reset(app->text_input);
