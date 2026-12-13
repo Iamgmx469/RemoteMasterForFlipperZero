@@ -206,25 +206,25 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 5, 10, "REMOTE MASTER");
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str(canvas, 5, 23, "YOUR INFRARED CONTROL CENTRE");
+    canvas_draw_str(canvas, 5, 23, "IR REMOTE CENTRE");
 
-    const char* labels[4] = {"IR LIBRARY", "DEVICES *", "MACROS *", "SETTINGS *"};
+    const char* labels[4] = {"IR LIBRARY", "DEVICES", "MACROS", "SETUP"};
     const int xs[4] = {4, 66, 4, 66};
     const int ys[4] = {28, 28, 46, 46};
     for(uint8_t i = 0; i < 4; i++) {
         if(app->selected_item == i) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, xs[i], ys[i], 58, 15, 2);
+            canvas_draw_rbox(canvas, xs[i], ys[i], 58, 14, 2);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, xs[i], ys[i], 58, 15, 2);
+            canvas_draw_rframe(canvas, xs[i], ys[i], 58, 14, 2);
         }
         canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, xs[i] + 29, ys[i] + 10, AlignCenter, AlignCenter, labels[i]);
+        canvas_draw_str_aligned(canvas, xs[i] + 29, ys[i] + 9, AlignCenter, AlignCenter, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "D-PAD MOVE      OK SELECT");
+    canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK OPEN");
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
@@ -233,44 +233,48 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_box(canvas, 0, 0, 128, 14);
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 10, "IR LIBRARY");
+    canvas_draw_str(canvas, 5, 10, "REMOTE BUTTONS");
+
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
+    size_t page = app->selected_item / SIGNALS_PER_PAGE;
+    size_t page_count = (app->signal_count + SIGNALS_PER_PAGE - 1) / SIGNALS_PER_PAGE;
+    char page_label[12];
+    snprintf(page_label, sizeof(page_label), "%u/%u", (unsigned)(page + 1), (unsigned)page_count);
+    canvas_draw_str_aligned(canvas, 123, 10, AlignRight, AlignBottom, page_label);
 
-    size_t first = (app->selected_item / SIGNALS_PER_PAGE) * SIGNALS_PER_PAGE;
-    for(size_t row = 0; row < SIGNALS_PER_PAGE; row++) {
-        size_t index = first + row;
+    size_t first = page * SIGNALS_PER_PAGE;
+    const int xs[4] = {4, 66, 4, 66};
+    const int ys[4] = {18, 18, 40, 40};
+    for(size_t cell = 0; cell < SIGNALS_PER_PAGE; cell++) {
+        size_t index = first + cell;
         if(index >= app->signal_count) break;
-        int y = 17 + (int)row * 11;
         bool selected = index == app->selected_item;
         if(selected) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, 3, y, 119, 10, 2);
+            canvas_draw_rbox(canvas, xs[cell], ys[cell], 58, 18, 3);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rframe(canvas, xs[cell], ys[cell], 58, 18, 3);
         }
         const char* source = furi_string_get_cstr(app->signal_names[index]);
-        char label[32];
+        char label[28];
         size_t len = strlen(source);
         if(len >= sizeof(label)) len = sizeof(label) - 1;
         memcpy(label, source, len);
-        label[len] = '\0';
-        while(canvas_string_width(canvas, label) > 110 && len > 3) label[--len] = '\0';
-        if(strlen(source) > len && len > 3) {
+        label[len] = '\\0';
+        while(canvas_string_width(canvas, label) > 50 && len > 4) label[--len] = '\\0';
+        if(strlen(source) > len && len >= 4) {
             label[len - 3] = '.';
             label[len - 2] = '.';
             label[len - 1] = '.';
         }
-        canvas_draw_str(canvas, 7, y + 8, label);
+        canvas_draw_str_aligned(canvas, xs[cell] + 29, ys[cell] + 12,
+                                AlignCenter, AlignCenter, label);
     }
     canvas_set_color(canvas, ColorBlack);
-    if(app->signal_count > SIGNALS_PER_PAGE) {
-        canvas_draw_frame(canvas, 125, 17, 2, 44);
-        size_t thumb_y = 18 + ((app->selected_item * 40) / app->signal_count);
-        canvas_draw_box(canvas, 125, thumb_y, 2, 5);
-    }
-    canvas_draw_str(canvas, 4, 63, "UP/DN SELECT   OK SEND");
+    canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK SEND");
 }
 
 static void main_draw(Canvas* canvas, void* model_ptr) {
@@ -322,16 +326,16 @@ static bool main_input(InputEvent* event, void* context) {
                         app->screen = ScreenSignals;
                         app->selected_item = 0;
                     } else {
-                        show_message(app, "EMPTY LIBRARY", "No readable buttons\nwere found in this file.");
+                        show_message(app, "EMPTY LIBRARY", "No readable buttons\\nwere found in this file.");
                     }
                 }
                 refresh_view(app);
             } else if(app->selected_item == 1) {
-                show_message(app, "COMING SOON", "In-app learning and\ndevice profiles are\nnot built yet.");
+                show_message(app, "COMING SOON", "In-app learning and\\ndevice profiles are\\nnot built yet.");
             } else if(app->selected_item == 2) {
-                show_message(app, "COMING SOON", "Macro Studio is not\nbuilt yet.");
+                show_message(app, "COMING SOON", "Macro Studio is not\\nbuilt yet.");
             } else {
-                show_message(app, "REMOTE MASTER", "D-pad moves around.\nOK selects. Back returns.");
+                show_message(app, "REMOTE MASTER", "D-pad moves around.\\nOK selects. Back returns.");
             }
             return true;
         default:
@@ -341,22 +345,33 @@ static bool main_input(InputEvent* event, void* context) {
 
     switch(event->key) {
     case InputKeyUp:
-        if(app->selected_item > 0) app->selected_item--;
+        if(app->selected_item >= 2) app->selected_item -= 2;
         refresh_view(app);
         return true;
     case InputKeyDown:
-        if(app->selected_item + 1 < app->signal_count) app->selected_item++;
+        if(app->selected_item + 2 < app->signal_count) app->selected_item += 2;
+        else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
         refresh_view(app);
         return true;
     case InputKeyLeft:
-        clear_signal_names(app);
-        show_home(app);
+        if(app->selected_item % 2 == 1) app->selected_item--;
+        else {
+            clear_signal_names(app);
+            show_home(app);
+            return true;
+        }
+        refresh_view(app);
+        return true;
+    case InputKeyRight:
+        if(app->selected_item % 2 == 0 && app->selected_item + 1 < app->signal_count)
+            app->selected_item++;
+        refresh_view(app);
         return true;
     case InputKeyOk:
         if(transmit_signal(app, app->selected_item))
             show_message(app, "SIGNAL SENT", "Command transmitted.");
         else
-            show_message(app, "UNREADABLE SIGNAL", "This command could not\nbe decoded for sending.");
+            show_message(app, "UNREADABLE SIGNAL", "This command could not\\nbe decoded for sending.");
         return true;
     default:
         return false;
