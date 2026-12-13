@@ -263,8 +263,8 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
         size_t len = strlen(source);
         if(len >= sizeof(label)) len = sizeof(label) - 1;
         memcpy(label, source, len);
-        label[len] = '\\0';
-        while(canvas_string_width(canvas, label) > 50 && len > 4) label[--len] = '\\0';
+        label[len] = '\0';
+        while(canvas_string_width(canvas, label) > 50 && len > 4) label[--len] = '\0';
         if(strlen(source) > len && len >= 4) {
             label[len - 3] = '.';
             label[len - 2] = '.';
