@@ -708,7 +708,13 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
              (unsigned)(app->selected_item + 1), (unsigned)app->signal_count);
     canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
-    for(size_t i = 0; i < app->signal_count; i++) {
+    // Draw only rows intersecting the viewport to keep large remotes responsive.
+    size_t first_row = app->layout_scroll / 15;
+    size_t last_row = (app->layout_scroll + 48) / 15 + 1;
+    size_t first_index = first_row * 3;
+    size_t end_index = (last_row + 1) * 3;
+    if(end_index > app->signal_count) end_index = app->signal_count;
+    for(size_t i = first_index; i < end_index; i++) {
         draw_remote_button(canvas, app, i);
     }
 
