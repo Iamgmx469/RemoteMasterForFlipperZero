@@ -59,6 +59,10 @@ struct RemoteMaster {
     FuriString* selected_file;
     FuriString** signal_names;
     size_t signal_count;
+    FuriString** remote_files;
+    size_t remote_count;
+    size_t remote_selected;
+    size_t remote_scroll;
     size_t selected_item;
     size_t manage_selected;
     size_t layout_scroll;
@@ -94,6 +98,9 @@ static void show_message(RemoteMaster* app, const char* title, const char* body)
 static bool scan_signal_names(RemoteMaster* app);
 static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal);
 static void clear_signal_names(RemoteMaster* app);
+static void clear_remote_files(RemoteMaster* app);
+static bool scan_remote_files(RemoteMaster* app);
+static void open_selected_remote(RemoteMaster* app);
 static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length);
 
 #define EVENT_SIGNAL_CAPTURED 1
@@ -732,6 +739,111 @@ static bool transmit_signal(RemoteMaster* app, size_t index) {
     return ok;
 }
 
+
+static void clear_remote_files(RemoteMaster* app) {
+    if(app->remote_files) {
+        for(size_t i = 0; i < app->remote_count; i++) furi_string_free(app->remote_files[i]);
+        free(app->remote_files);
+    }
+    app->remote_files = NULL;
+    app->remote_count = 0;
+    app->remote_selected = 0;
+    app->remote_scroll = 0;
+}
+static bool scan_remote_files(RemoteMaster* app) {
+    clear_remote_files(app);
+    File* dir = storage_file_alloc(app->storage);
+    FuriString* filename = furi_string_alloc();
+    FileInfo info;
+    size_t capacity = 0;
+    bool opened = storage_dir_open(app->storage, dir, IR_DIR);
+    if(opened) {
+        while(storage_dir_read(app->storage, dir, &info, filename)) {
+            const char* name = furi_string_get_cstr(filename);
+            size_t len = strlen(name);
+            if((info.flags & FSF_DIRECTORY) || len < 4 || strcmp(name + len - 3, ".ir") != 0) continue;
+            if(app->remote_count == capacity) {
+                size_t next_capacity = capacity ? capacity * 2 : 12;
+                FuriString** next = realloc(app->remote_files, sizeof(FuriString*) * next_capacity);
+                if(!next) break;
+                app->remote_files = next;
+                capacity = next_capacity;
+            }
+            app->remote_files[app->remote_count++] = furi_string_alloc_set(filename);
+        }
+        storage_dir_close(app->storage, dir);
+    }
+    furi_string_free(filename);
+    storage_file_free(dir);
+    return app->remote_count > 0;
+}
+static void open_selected_remote(RemoteMaster* app) {
+    if(app->remote_selected >= app->remote_count) return;
+    char path[128];
+    snprintf(path, sizeof(path), "%s/%s", IR_DIR, furi_string_get_cstr(app->remote_files[app->remote_selected]));
+    furi_string_set_str(app->selected_file, path);
+    if(scan_signal_names(app)) {
+        load_dpad_layout(app);
+        app->screen = ScreenSignals;
+        app->selected_item = 0;
+        app->layout_scroll = 0;
+        for(size_t i = 0; i < app->signal_count; i++) {
+            if(strcasecmp(furi_string_get_cstr(app->signal_names[i]), "power") == 0) {
+                app->selected_item = i;
+                break;
+            }
+        }
+        keep_selected_visible(app);
+    } else {
+        app->screen = ScreenRemotePicker;
+        show_message(app, "EMPTY REMOTE", "No readable buttons found.");
+    }
+    refresh_view(app);
+}
+static const char* remote_type_label(const char* name) {
+    if(strstr(name, "TV") || strstr(name, "tv")) return "TV";
+    if(strstr(name, "Projector") || strstr(name, "projector")) return "PROJ";
+    if(strstr(name, "Sound") || strstr(name, "sound") || strstr(name, "Audio") || strstr(name, "audio")) return "AUDIO";
+    if(strstr(name, "AC") || strstr(name, "Air") || strstr(name, "air")) return "CLIMATE";
+    if(strstr(name, "Kodi") || strstr(name, "Media") || strstr(name, "media")) return "MEDIA";
+    return "REMOTE";
+}
+static void draw_remote_picker(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 4, 10, "MY REMOTES");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    if(app->remote_count == 0) {
+        canvas_draw_str(canvas, 8, 31, "No saved remotes yet.");
+        canvas_draw_str(canvas, 8, 44, "Choose LEARN IR first.");
+    } else {
+        size_t first = app->remote_scroll;
+        size_t last = first + 5;
+        if(last > app->remote_count) last = app->remote_count;
+        for(size_t i = first; i < last; i++) {
+            int y = 16 + (int)(i - first) * 9;
+            const char* filename = furi_string_get_cstr(app->remote_files[i]);
+            char title[28];
+            strlcpy(title, filename, sizeof(title));
+            size_t len = strlen(title);
+            if(len > 3 && strcmp(title + len - 3, ".ir") == 0) title[len - 3] = '\0';
+            for(size_t j = 0; title[j]; j++) if(title[j] == '_') title[j] = ' ';
+            if(i == app->remote_selected) {
+                canvas_set_color(canvas, ColorBlack);
+                canvas_draw_rbox(canvas, 2, y, 124, 9, 2);
+                canvas_set_color(canvas, ColorWhite);
+            } else canvas_set_color(canvas, ColorBlack);
+            canvas_draw_str(canvas, 5, y + 7, remote_type_label(title));
+            canvas_draw_str(canvas, 43, y + 7, title);
+        }
+    }
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, 4, 63, "OK OPEN   BACK RETURN");
+}
 static void draw_home(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -1000,7 +1112,8 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     RemoteViewModel* model = model_ptr;
     RemoteMaster* app = model->app;
     if(!app) return;
-    if(app->screen == ScreenHome) draw_home(canvas, app);
+    if(app->screen == ScreenRemotePicker) draw_remote_picker(canvas, app);
+    else if(app->screen == ScreenHome) draw_home(canvas, app);
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
     else if(app->screen == ScreenManage) draw_manage(canvas, app);
     else if(app->screen == ScreenConfirmRemove) draw_confirm_remove(canvas, app);
@@ -1068,6 +1181,23 @@ static bool main_input(InputEvent* event, void* context) {
     }
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
 
+    if(app->screen == ScreenRemotePicker) {
+        if(event->key == InputKeyBack) {
+            clear_remote_files(app);
+            show_home(app);
+            return true;
+        }
+        if(event->key == InputKeyUp && app->remote_selected > 0) app->remote_selected--;
+        else if(event->key == InputKeyDown && app->remote_selected + 1 < app->remote_count) app->remote_selected++;
+        else if(event->key == InputKeyOk && app->remote_count) {
+            open_selected_remote(app);
+            return true;
+        }
+        if(app->remote_selected < app->remote_scroll) app->remote_scroll = app->remote_selected;
+        if(app->remote_selected >= app->remote_scroll + 5) app->remote_scroll = app->remote_selected - 4;
+        refresh_view(app);
+        return true;
+    }
     if(app->screen == ScreenLearn) return false;
     if(app->screen == ScreenConfirmRemove) {
         if(event->key == InputKeyBack) {
@@ -1247,34 +1377,8 @@ static bool main_input(InputEvent* event, void* context) {
             return true;
         case InputKeyOk:
             if(app->selected_item == 0) {
-                FuriString* start = furi_string_alloc();
-                furi_string_set_str(start, IR_DIR);
-                DialogsFileBrowserOptions options;
-                dialog_file_browser_set_basic_options(&options, ".ir", NULL);
-                options.base_path = IR_DIR;
-                options.skip_assets = false;
-                options.hide_dot_files = true;
-                bool picked = dialog_file_browser_show(app->dialogs, app->selected_file, start, &options);
-                furi_string_free(start);
-                if(picked) {
-                    if(scan_signal_names(app)) {
-                        load_dpad_layout(app);
-                        app->screen = ScreenSignals;
-                        app->selected_item = 0;
-                        app->layout_scroll = 0;
-                        // Start on POWER when present; otherwise retain the
-                        // first learned command as the sensible default.
-                        for(size_t i = 0; i < app->signal_count; i++) {
-                            if(strcasecmp(furi_string_get_cstr(app->signal_names[i]), "power") == 0) {
-                                app->selected_item = i;
-                                break;
-                            }
-                        }
-                        keep_selected_visible(app);
-                    } else {
-                        show_message(app, "EMPTY LIBRARY", "No readable buttons\\nwere found in this file.");
-                    }
-                }
+                scan_remote_files(app);
+                app->screen = ScreenRemotePicker;
                 refresh_view(app);
             } else if(app->selected_item == 1) {
                 request_device_name(app);
@@ -1425,6 +1529,7 @@ static void app_free(RemoteMaster* app) {
     learn_stop(app);
     free(app->captured_timings);
     clear_signal_names(app);
+    clear_remote_files(app);
     view_dispatcher_remove_view(app->dispatcher, VIEW_TEXT_INPUT);
     text_input_free(app->text_input);
     view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
