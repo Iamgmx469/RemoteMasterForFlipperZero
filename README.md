@@ -36,7 +36,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 
 ### IR library
 - **Up / Down / Left / Right:** move between the nearest buttons in the corresponding on-screen direction
-- **Right** from the right-hand command column enters D-pad mode; **Back** exits it
+- **Right** when there is no button further right enters D-pad mode; **Back** exits it
 - In D-pad mode, Up, Down, Left, Right, and OK transmit the command assigned to that position
 - **OK:** transmit the selected command
 - **Hold OK:** open Manage Remote for the selected remote
@@ -46,7 +46,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 - **Up / Down:** choose Rename Button, Add Button, Rename Remote, Remove Button, Assign D-pad, or Move Button
 - **OK:** open the selected action
 - **Add Button:** learn and append another command to the currently selected remote
-- **Remove Button:** confirm to remove the selected command from the current remote's `.ir` file; other remotes are not changed
+- **Remove Button:** confirm to remove the selected command from the current remote's `.ir` file; its on-screen position is left blank and other remotes are not changed
 - **Assign D-pad:** choose Up, Left, OK/Select, Right, or Down, then select a learned command to bind to that position. Assignments are saved alongside the remote.
 - **Move Button:** position the selected key with the D-pad arrows and save with OK. Each key keeps its own saved X/Y position, and the remote scrolls to reach lower keys.
 - **Back:** return to the remote's button grid
@@ -58,7 +58,6 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 ## Planned work
 
 - Refine button placement and add blank-slot editing controls
-- Macro Studio with ordered commands and configurable delays
 - Macro Studio with ordered commands and configurable delays
 - Device management and settings screens
 
