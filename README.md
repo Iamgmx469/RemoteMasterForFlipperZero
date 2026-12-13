@@ -10,6 +10,8 @@ Remote Master is a native Flipper Zero infrared remote-control app with D-pad na
 - Transmit supported decoded protocols and raw timing signals
 - Name a remote before learning it
 - Name each learned button and append multiple commands to the same `.ir` remote file
+- Manage an existing remote: rename its selected button, add another learned command, or rename the remote
+- Rewrite edited `.ir` files through a temporary file and backup so other saved commands are preserved
 - Brief green LED feedback after a successful transmit
 - 10×10 FAP app icon
 
@@ -36,7 +38,14 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 - **Up / Down:** move between button rows
 - **Left / Right:** move between buttons
 - **OK:** transmit the selected command
+- **Hold OK:** open Manage Remote for the selected remote
 - **Back:** return to the dashboard
+
+### Manage Remote
+- **Up / Down:** choose Rename Button, Add Button, or Rename Remote
+- **OK:** open the selected action
+- **Add Button:** learn and append another command to the currently selected remote
+- **Back:** return to the remote's button grid
 
 ### Learn IR
 - **Back:** stop learning and return to the dashboard
@@ -45,7 +54,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 ## Planned work
 
 - Editable remote layouts and button placement
-- Rename, reorder and delete saved buttons
+- Reorder and delete saved buttons
 - Macro Studio with ordered commands and configurable delays
 - Device management and settings screens
 
