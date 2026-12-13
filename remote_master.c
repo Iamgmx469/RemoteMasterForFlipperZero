@@ -1006,6 +1006,51 @@ static bool main_input(InputEvent* event, void* context) {
         }
         return true;
     }
+    if(app->screen == ScreenDpadAssign) {
+        if(event->key == InputKeyUp) app->dpad_selected = (app->dpad_selected + 4) % 5;
+        else if(event->key == InputKeyDown) app->dpad_selected = (app->dpad_selected + 1) % 5;
+        else if(event->key == InputKeyBack) {
+            app->screen = ScreenManage;
+            refresh_view(app);
+            return true;
+        } else if(event->key == InputKeyOk) {
+            app->screen = ScreenDpadChoose;
+            app->selected_item = 0;
+            app->layout_scroll = 0;
+            refresh_view(app);
+            return true;
+        } else return false;
+        refresh_view(app);
+        return true;
+    }
+    if(app->screen == ScreenDpadChoose) {
+        if(event->key == InputKeyUp) {
+            if(app->selected_item > 0) app->selected_item--;
+            keep_selected_visible(app);
+        } else if(event->key == InputKeyDown) {
+            if(app->selected_item + 1 < app->signal_count) app->selected_item++;
+            keep_selected_visible(app);
+        } else if(event->key == InputKeyBack) {
+            app->screen = ScreenDpadAssign;
+            refresh_view(app);
+            return true;
+        } else if(event->key == InputKeyOk) {
+            if(app->selected_item < app->signal_count) {
+                app->dpad_slots[app->dpad_selected] = (uint32_t)app->selected_item;
+                if(save_dpad_layout(app)) {
+                    app->screen = ScreenDpadAssign;
+                } else {
+                    app->dpad_slots[app->dpad_selected] = UINT32_MAX;
+                    show_message(app, "SAVE FAILED", "Could not save D-pad layout.");
+                    app->screen = ScreenDpadAssign;
+                }
+                refresh_view(app);
+            }
+            return true;
+        } else return false;
+        refresh_view(app);
+        return true;
+    }
     if(app->screen == ScreenManage) {
         if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 4) % 5;
         else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 5;
@@ -1102,6 +1147,33 @@ static bool main_input(InputEvent* event, void* context) {
         }
     }
 
+    if(app->screen == ScreenSignals && app->dpad_focus) {
+        if(event->key == InputKeyBack) {
+            app->dpad_focus = false;
+            refresh_view(app);
+            return true;
+        }
+        size_t slot;
+        if(event->key == InputKeyUp) slot = 0;
+        else if(event->key == InputKeyLeft) slot = 1;
+        else if(event->key == InputKeyOk) slot = 2;
+        else if(event->key == InputKeyRight) slot = 3;
+        else if(event->key == InputKeyDown) slot = 4;
+        else return false;
+        if(app->dpad_slots[slot] < app->signal_count) {
+            if(transmit_signal(app, app->dpad_slots[slot])) {
+                static const NotificationSequence sequence_dpad_sent = {
+                    &message_green_255, &message_delay_50, &message_green_0, NULL};
+                notification_message(app->notification, &sequence_dpad_sent);
+            } else {
+                show_message(app, "UNREADABLE SIGNAL", "This command could not be sent.");
+            }
+        } else {
+            show_message(app, "NOT ASSIGNED", "Assign a command in Manage Remote.");
+        }
+        return true;
+    }
+
     switch(event->key) {
     case InputKeyUp:
         if(app->selected_item >= 2) app->selected_item -= 2;
@@ -1120,8 +1192,8 @@ static bool main_input(InputEvent* event, void* context) {
         refresh_view(app);
         return true;
     case InputKeyRight:
-        if(app->selected_item + 1 < app->signal_count && app->selected_item % 2 != 1)
-            app->selected_item++;
+        if(app->selected_item % 2 == 1) app->dpad_focus = true;
+        else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
         keep_selected_visible(app);
         refresh_view(app);
         return true;
