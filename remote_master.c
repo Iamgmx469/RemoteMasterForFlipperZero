@@ -1059,6 +1059,7 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     else if(app->screen == ScreenConfirmRemove) draw_confirm_remove(canvas, app);
     else if(app->screen == ScreenDpadAssign) draw_dpad_assign(canvas, app);
     else if(app->screen == ScreenDpadChoose) draw_dpad_choose(canvas, app);
+    else if(app->screen == ScreenMoveButton) draw_move_button(canvas, app);
     else draw_learn(canvas, app);
 }
 
