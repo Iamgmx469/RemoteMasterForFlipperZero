@@ -87,7 +87,6 @@ static void refresh_view(RemoteMaster* app);
 static void show_home(RemoteMaster* app);
 static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name);
 static bool remove_signal_button(RemoteMaster* app, size_t index);
-static bool reorder_signal_button(RemoteMaster* app, size_t from, size_t to);
 static bool save_dpad_layout(RemoteMaster* app);
 static void load_dpad_layout(RemoteMaster* app);
 static void learn_start(RemoteMaster* app);
@@ -638,59 +637,6 @@ static bool rename_signal_button(RemoteMaster* app, size_t index, const char* ne
         return false;
     }
 
-    if(storage_common_rename(app->storage, original, backup) != FSE_OK) {
-        storage_common_remove(app->storage, temporary);
-        return false;
-    }
-    if(storage_common_rename(app->storage, temporary, original) != FSE_OK) {
-        storage_common_rename(app->storage, backup, original);
-        storage_common_remove(app->storage, temporary);
-        return false;
-    }
-    storage_common_remove(app->storage, backup);
-    return true;
-}
-
-static bool reorder_signal_button(RemoteMaster* app, size_t from, size_t to) {
-    if(from >= app->signal_count || to >= app->signal_count) return false;
-    if(from == to) return true;
-    char original[128], temporary[128], backup[128];
-    strlcpy(original, furi_string_get_cstr(app->selected_file), sizeof(original));
-    if(snprintf(temporary, sizeof(temporary), "%s.tmp", original) >= (int)sizeof(temporary) ||
-       snprintf(backup, sizeof(backup), "%s.bak", original) >= (int)sizeof(backup)) return false;
-    storage_common_remove(app->storage, temporary);
-    storage_common_remove(app->storage, backup);
-    FlipperFormat* output = flipper_format_file_alloc(app->storage);
-    bool opened = flipper_format_file_open_always(output, temporary);
-    bool ok = opened && flipper_format_write_header_cstr(output, "IR signals", 1);
-    for(size_t i = 0; ok && i < app->signal_count; i++) {
-        size_t source = i == from ? to : (i == to ? from : i);
-        ParsedSignal signal = {0};
-        if(!parse_signal(app, source, &signal)) {
-            free(signal.timings);
-            ok = false;
-            break;
-        }
-        ok = flipper_format_write_string_cstr(output, "name", furi_string_get_cstr(app->signal_names[source]));
-        if(ok && signal.is_raw) {
-            ok = flipper_format_write_string_cstr(output, "type", "raw") &&
-                 flipper_format_write_uint32(output, "frequency", &signal.frequency, 1) &&
-                 flipper_format_write_float(output, "duty_cycle", &signal.duty_cycle, 1) &&
-                 flipper_format_write_uint32(output, "data", signal.timings, (uint16_t)signal.timings_size);
-        } else if(ok) {
-            ok = flipper_format_write_string_cstr(output, "type", "parsed") &&
-                 flipper_format_write_string_cstr(output, "protocol", infrared_get_protocol_name(signal.protocol)) &&
-                 flipper_format_write_hex(output, "address", signal.address, 4) &&
-                 flipper_format_write_hex(output, "command", signal.command, 4);
-        }
-        free(signal.timings);
-    }
-    if(opened) flipper_format_file_close(output);
-    flipper_format_free(output);
-    if(!ok) {
-        storage_common_remove(app->storage, temporary);
-        return false;
-    }
     if(storage_common_rename(app->storage, original, backup) != FSE_OK) {
         storage_common_remove(app->storage, temporary);
         return false;
