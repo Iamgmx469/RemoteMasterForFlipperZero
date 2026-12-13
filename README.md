@@ -1,6 +1,6 @@
 # Remote Master for Flipper Zero
 
-Remote Master is a native Flipper Zero infrared remote-control app with a custom D-pad dashboard, an IR library browser, and a first in-app learning workflow.
+Remote Master is a native Flipper Zero infrared remote-control app with D-pad navigation, a remote-style button grid, and in-app infrared learning.
 
 ## Current features
 
@@ -8,48 +8,47 @@ Remote Master is a native Flipper Zero infrared remote-control app with a custom
 - Browse compatible `.ir` files under `/ext/infrared`
 - Select saved commands in a two-column remote-style button grid
 - Transmit supported decoded protocols and raw timing signals
-- Learn one infrared command directly inside Remote Master
-- Save the latest learned command as `/ext/infrared/RemoteMaster_Learned.ir`
+- Name a remote before learning it
+- Name each learned button and append multiple commands to the same `.ir` remote file
+- Brief green LED feedback after a successful transmit
 - 10×10 FAP app icon
+
+## Learning a complete remote
+
+1. Select **Learn IR**.
+2. Enter a name for the remote, such as Living Room TV.
+3. Point the original remote at the Flipper's infrared window and press one button.
+4. Enter a name for that button, such as Power, Volume Up, or Input.
+5. Remote Master returns to learning mode. Repeat for each button on the original remote.
+6. Press **Back** when you have finished learning buttons.
+7. Open **IR Library**, choose the named `.ir` file, and use the D-pad to select and transmit buttons.
+
+The device name becomes the `.ir` filename under `/ext/infrared`. If you create another remote using the same name, the first captured button starts a new file and replaces the existing file of that name. Choose a different name if you want to keep the earlier remote.
 
 ## Controls
 
 ### Dashboard
-- **Up / Down:** move between dashboard rows
-- **Left / Right:** move between dashboard columns
+- **Up / Down:** move between rows
+- **Left / Right:** move between columns
 - **OK:** open the selected section
-- **Back:** exit Remote Master
 
 ### IR library
-- **Up / Down:** move between rows of remote buttons
+- **Up / Down:** move between button rows
 - **Left / Right:** move between buttons
 - **OK:** transmit the selected command
 - **Back:** return to the dashboard
 
 ### Learn IR
-- Select **Learn IR** from the dashboard.
-- Point the original remote at the Flipper Zero infrared window.
-- Press one button on the original remote.
-- When the capture screen appears, press **OK** to save it.
-- The saved command can then be opened from **IR Library**.
+- **Back:** stop learning and return to the dashboard
+- After a capture, **OK** proceeds to naming the button; saving it automatically starts the next capture.
 
-The learning screen captures one command per session. The fixed output file `RemoteMaster_Learned.ir` is overwritten each time, so move or rename a previous capture before learning another command if you want to keep it.
+## Planned work
 
-## Not implemented yet
-
-- Multiple named device profiles and custom remote layouts
-- Rename, reorder and delete saved commands inside the app
+- Editable remote layouts and button placement
+- Rename, reorder and delete saved buttons
 - Macro Studio with ordered commands and configurable delays
-- Settings screen and profile management
+- Device management and settings screens
 
-The Macros and Setup dashboard tiles are placeholders for future work.
+## Build and testing
 
-## Build
-
-GitHub Actions builds a FAP using the Unleashed SDK index. Pushes to `main` and pull requests trigger a build; you can also start one manually from the Actions tab. The resulting `.fap` is uploaded as a workflow artifact.
-
-## Compatibility and testing
-
-Remote Master uses firmware-exported infrared worker and transmission APIs. Decoded signals are transmitted only when their protocol is supported by the installed firmware. Raw signals are replayed from stored timing data. Unsupported or malformed entries may be rejected.
-
-A successful compile does not prove that learning or transmission works on hardware. Test on a physical Flipper Zero running Unleashed 0.97, using devices you own or are authorised to control.
+GitHub Actions builds a FAP using the Unleashed SDK index. A successful compile does not prove learning or transmission works on hardware. Test on a physical Flipper Zero running Unleashed 0.97, using devices you own or are authorised to control.
