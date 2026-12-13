@@ -187,6 +187,9 @@ static void text_input_result(void* context) {
         while(out > 0 && (clean_name[out - 1] == '_' || clean_name[out - 1] == ' ')) clean_name[--out] = '\0';
         if(out == 0 || !rename_signal_button(app, app->selected_item, clean_name)) {
             show_message(app, "RENAME FAILED", "Could not rename button.");
+            app->screen = ScreenManage;
+            view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+            refresh_view(app);
         } else {
             size_t renamed_index = app->selected_item;
             scan_signal_names(app);
@@ -210,6 +213,9 @@ static void text_input_result(void* context) {
         while(out > 0 && new_name[out - 1] == '_') new_name[--out] = '\0';
         if(out == 0) {
             show_message(app, "INVALID NAME", "Enter a remote name.");
+            app->screen = ScreenManage;
+            view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+            refresh_view(app);
             return;
         }
         char new_path[128];
@@ -223,7 +229,6 @@ static void text_input_result(void* context) {
         FS_Error result = storage_common_rename(
             app->storage, app->rename_old_path, new_path);
         if(result == FSE_OK) {
-            furi_string_set_str(app->selected_file, new_path);
             furi_string_set_str(app->selected_file, new_path);
             show_message(app, "REMOTE RENAMED", "Remote name updated.");
             app->screen = ScreenManage;
