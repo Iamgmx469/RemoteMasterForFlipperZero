@@ -712,26 +712,26 @@ static void keep_selected_visible(RemoteMaster* app) {
         app->layout_scroll = 0;
         return;
     }
-    size_t row = app->selected_item / 3;
-    size_t y = 14 + row * 15;
+    size_t row = app->selected_item / 2;
+    size_t y = 14 + row * 12;
     if(y < app->layout_scroll + 14) app->layout_scroll = y > 14 ? y - 14 : 0;
-    else if(y + 12 > app->layout_scroll + 60) app->layout_scroll = y + 12 - 60;
-    size_t rows = (app->signal_count + 2) / 3;
-    size_t max_scroll = rows * 15 > 48 ? rows * 15 - 48 : 0;
+    else if(y + 10 > app->layout_scroll + 57) app->layout_scroll = y + 10 - 57;
+    size_t rows = (app->signal_count + 1) / 2;
+    size_t max_scroll = rows * 12 > 43 ? rows * 12 - 43 : 0;
     if(app->layout_scroll > max_scroll) app->layout_scroll = max_scroll;
 }
 
 static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) {
-    size_t row = index / 3;
-    size_t col = index % 3;
-    int x = 20 + (int)col * 31;
-    int y = 14 + (int)row * 15 - (int)app->layout_scroll;
-    if(y + 12 < 13 || y > 62) return;
+    size_t row = index / 2;
+    size_t col = index % 2;
+    int x = 17 + (int)col * 35;
+    int y = 14 + (int)row * 12 - (int)app->layout_scroll;
+    if(y + 10 < 13 || y > 59) return;
 
     bool selected = index == app->selected_item;
     canvas_set_color(canvas, ColorBlack);
-    if(selected) canvas_draw_rbox(canvas, x, y, 25, 12, 2);
-    else canvas_draw_rframe(canvas, x, y, 25, 12, 2);
+    if(selected) canvas_draw_rbox(canvas, x, y, 30, 10, 2);
+    else canvas_draw_rframe(canvas, x, y, 30, 10, 2);
 
     if(selected) canvas_set_color(canvas, ColorWhite);
     const char* name = furi_string_get_cstr(app->signal_names[index]);
@@ -741,8 +741,8 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
     memcpy(label, name, len);
     label[len] = '\0';
     canvas_set_font(canvas, FontSecondary);
-    while(canvas_string_width(canvas, label) > 21 && len > 1) label[--len] = '\0';
-    canvas_draw_str_aligned(canvas, x + 12, y + 8, AlignCenter, AlignCenter, label);
+    while(canvas_string_width(canvas, label) > 26 && len > 1) label[--len] = '\0';
+    canvas_draw_str_aligned(canvas, x + 15, y + 7, AlignCenter, AlignCenter, label);
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
@@ -762,28 +762,41 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
              (unsigned)(app->selected_item + 1), (unsigned)app->signal_count);
     canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
-    // Draw only rows intersecting the viewport to keep large remotes responsive.
-    size_t first_row = app->layout_scroll / 15;
-    size_t last_row = (app->layout_scroll + 48) / 15 + 1;
-    size_t first_index = first_row * 3;
-    size_t end_index = (last_row + 1) * 3;
+    // Two-column command bank scrolls independently of the fixed D-pad.
+    size_t first_row = app->layout_scroll / 12;
+    size_t last_row = (app->layout_scroll + 43) / 12 + 1;
+    size_t first_index = first_row * 2;
+    size_t end_index = (last_row + 1) * 2;
     if(end_index > app->signal_count) end_index = app->signal_count;
     for(size_t i = first_index; i < end_index; i++) {
         draw_remote_button(canvas, app, i);
     }
 
     // A slim scrollbar indicates position without consuming a row of keys.
-    size_t rows = (app->signal_count + 2) / 3;
-    size_t content_height = rows * 15;
-    if(content_height > 48) {
+    size_t rows = (app->signal_count + 1) / 2;
+    size_t content_height = rows * 12;
+    if(content_height > 43) {
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_line(canvas, 111, 15, 111, 57);
-        size_t thumb_h = (48 * 42) / content_height;
+        canvas_draw_line(canvas, 121, 15, 121, 58);
+        size_t thumb_h = (43 * 43) / content_height;
         if(thumb_h < 4) thumb_h = 4;
-        size_t max_scroll = content_height - 48;
-        int thumb_y = 15 + (int)((app->layout_scroll * (42 - thumb_h)) / max_scroll);
-        canvas_draw_box(canvas, 109, thumb_y, 4, (int)thumb_h);
+        size_t max_scroll = content_height - 43;
+        int thumb_y = 15 + (int)((app->layout_scroll * (43 - thumb_h)) / max_scroll);
+        canvas_draw_box(canvas, 119, thumb_y, 4, (int)thumb_h);
     }
+
+    // Fixed five-way navigation cluster, part of the remote artwork.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rframe(canvas, 96, 18, 10, 9, 2);
+    canvas_draw_str_aligned(canvas, 101, 25, AlignCenter, AlignCenter, "^");
+    canvas_draw_rframe(canvas, 87, 28, 10, 9, 2);
+    canvas_draw_str_aligned(canvas, 92, 35, AlignCenter, AlignCenter, "<");
+    canvas_draw_rframe(canvas, 97, 28, 10, 9, 2);
+    canvas_draw_str_aligned(canvas, 102, 35, AlignCenter, AlignCenter, "OK");
+    canvas_draw_rframe(canvas, 107, 28, 10, 9, 2);
+    canvas_draw_str_aligned(canvas, 112, 35, AlignCenter, AlignCenter, ">");
+    canvas_draw_rframe(canvas, 96, 38, 10, 9, 2);
+    canvas_draw_str_aligned(canvas, 101, 45, AlignCenter, AlignCenter, "v");
 }
 static void draw_confirm_remove(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
@@ -977,23 +990,23 @@ static bool main_input(InputEvent* event, void* context) {
 
     switch(event->key) {
     case InputKeyUp:
-        if(app->selected_item >= 3) app->selected_item -= 3;
+        if(app->selected_item >= 2) app->selected_item -= 2;
         keep_selected_visible(app);
         refresh_view(app);
         return true;
     case InputKeyDown:
-        if(app->selected_item + 3 < app->signal_count) app->selected_item += 3;
+        if(app->selected_item + 2 < app->signal_count) app->selected_item += 2;
         else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
         keep_selected_visible(app);
         refresh_view(app);
         return true;
     case InputKeyLeft:
-        if(app->selected_item > 0 && app->selected_item % 3 != 0) app->selected_item--;
+        if(app->selected_item > 0 && app->selected_item % 2 != 0) app->selected_item--;
         keep_selected_visible(app);
         refresh_view(app);
         return true;
     case InputKeyRight:
-        if(app->selected_item + 1 < app->signal_count && app->selected_item % 3 != 2)
+        if(app->selected_item + 1 < app->signal_count && app->selected_item % 2 != 1)
             app->selected_item++;
         keep_selected_visible(app);
         refresh_view(app);
