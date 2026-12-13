@@ -803,16 +803,16 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     const char* labels[6] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON"};
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < 6; i++) {
-        int y = 14 + (int)i * 8;
+        int y = 14 + (int)i * 7;
         if(app->manage_selected == i) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, 4, y, 120, 8, 2);
+            canvas_draw_rbox(canvas, 4, y, 120, 7, 2);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, 4, y, 120, 8, 2);
+            canvas_draw_rframe(canvas, 4, y, 120, 7, 2);
         }
-        canvas_draw_str(canvas, 10, y + 7, labels[i]);
+        canvas_draw_str(canvas, 10, y + 6, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
