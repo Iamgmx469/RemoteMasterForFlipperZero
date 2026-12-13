@@ -472,13 +472,14 @@ static void load_dpad_layout(RemoteMaster* app) {
         }
         if(app->signal_count && app->signal_count <= MAX_SIGNALS) {
             positions = malloc(sizeof(uint32_t) * app->signal_count * 2);
-            if(positions && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;\n        }
+            if(positions && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;
+        }
         flipper_format_file_close(format);
     }
     flipper_format_free(format);
     if(have_positions) for(size_t i = 0; i < app->signal_count; i++) {
         uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
-        if(x >= 16 && x <= 54 && y >= 14 && y <= 4096) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint8_t)y; }
+        if(x >= 16 && x <= 54 && y >= 14 && y <= 4096) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
     }
     free(positions);
 }
