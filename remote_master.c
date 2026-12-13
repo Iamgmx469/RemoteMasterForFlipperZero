@@ -512,13 +512,7 @@ static bool main_input(InputEvent* event, void* context) {
     if(app->screen == ScreenLearn) return false;
     if(app->screen == ScreenCaptured) {
         if(event->key == InputKeyOk) {
-            if(save_captured_signal(app))
-                show_message(app, "SAVED", "Saved as\\nRemoteMaster_Learned.ir");
-            else
-                show_message(app, "SAVE FAILED", "Could not save the\\nlearned IR command.");
-            app->screen = ScreenHome;
-            app->selected_item = 0;
-            refresh_view(app);
+            request_button_name(app);
             return true;
         }
         return false;
@@ -594,8 +588,11 @@ static bool main_input(InputEvent* event, void* context) {
         refresh_view(app);
         return true;
     case InputKeyOk:
-        if(transmit_signal(app, app->selected_item))
-            show_message(app, "SIGNAL SENT", "Command transmitted.");
+        if(transmit_signal(app, app->selected_item)) {
+            static const NotificationSequence sequence_remote_sent = {
+                &message_green_255, &message_delay_50, &message_green_0, NULL};
+            notification_message(app->notification, &sequence_remote_sent);
+        }
         else
             show_message(app, "UNREADABLE SIGNAL", "This command could not\\nbe decoded for sending.");
         return true;
