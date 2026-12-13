@@ -23,7 +23,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove, ScreenDpadAssign, ScreenDpadChoose, ScreenMoveButton } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove, ScreenDpadAssign, ScreenDpadChoose, ScreenMoveButton, ScreenRemotePicker } RemoteScreen;
 typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
