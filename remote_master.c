@@ -794,19 +794,19 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
-    const char* labels[5] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON", "ASSIGN D-PAD"};
+    const char* labels[6] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON"};
     canvas_set_font(canvas, FontSecondary);
-    for(size_t i = 0; i < 5; i++) {
-        int y = 15 + (int)i * 9;
+    for(size_t i = 0; i < 6; i++) {
+        int y = 14 + (int)i * 8;
         if(app->manage_selected == i) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, 4, y, 120, 10, 2);
+            canvas_draw_rbox(canvas, 4, y, 120, 8, 2);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, 4, y, 120, 10, 2);
+            canvas_draw_rframe(canvas, 4, y, 120, 8, 2);
         }
-        canvas_draw_str(canvas, 10, y + 8, labels[i]);
+        canvas_draw_str(canvas, 10, y + 7, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
@@ -987,6 +987,24 @@ static void draw_dpad_choose(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 4, 63, "OK ASSIGN   BACK CANCEL");
 }
 
+static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, "MOVE BUTTON");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    char line[32];
+    snprintf(line, sizeof(line), "Moving: %.20s", furi_string_get_cstr(app->signal_names[app->move_source]));
+    canvas_draw_str(canvas, 5, 24, line);
+    snprintf(line, sizeof(line), "To position: %u/%u", (unsigned)(app->move_target + 1), (unsigned)app->signal_count);
+    canvas_draw_str(canvas, 5, 35, line);
+    canvas_draw_str(canvas, 5, 46, furi_string_get_cstr(app->signal_names[app->move_target]));
+    canvas_draw_str(canvas, 4, 62, "D-PAD CHOOSE   OK MOVE");
+}
+
 static void draw_confirm_remove(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -1094,6 +1112,44 @@ static bool main_input(InputEvent* event, void* context) {
         }
         return true;
     }
+    if(app->screen == ScreenMoveButton) {
+        if(event->key == InputKeyBack) {
+            app->screen = ScreenManage;
+            refresh_view(app);
+            return true;
+        }
+        if(event->key == InputKeyUp) {
+            if(app->move_target >= 2) app->move_target -= 2;
+        } else if(event->key == InputKeyDown) {
+            if(app->move_target + 2 < app->signal_count) app->move_target += 2;
+            else if(app->move_target + 1 < app->signal_count) app->move_target++;
+        } else if(event->key == InputKeyLeft) {
+            if(app->move_target % 2 == 1) app->move_target--;
+        } else if(event->key == InputKeyRight) {
+            if(app->move_target % 2 == 0 && app->move_target + 1 < app->signal_count) app->move_target++;
+        } else if(event->key == InputKeyOk) {
+            size_t from = app->move_source;
+            size_t to = app->move_target;
+            if(reorder_signal_button(app, from, to)) {
+                for(size_t i = 0; i < 5; i++) {
+                    if(app->dpad_slots[i] == from) app->dpad_slots[i] = (uint32_t)to;
+                    else if(app->dpad_slots[i] == to) app->dpad_slots[i] = (uint32_t)from;
+                }
+                save_dpad_layout(app);
+                scan_signal_names(app);
+                app->selected_item = to;
+                keep_selected_visible(app);
+                app->screen = ScreenSignals;
+            } else {
+                app->screen = ScreenManage;
+                show_message(app, "MOVE FAILED", "Original remote kept safe.");
+            }
+            refresh_view(app);
+            return true;
+        } else return false;
+        refresh_view(app);
+        return true;
+    }
     if(app->screen == ScreenDpadAssign) {
         if(event->key == InputKeyUp) app->dpad_selected = (app->dpad_selected + 4) % 5;
         else if(event->key == InputKeyDown) app->dpad_selected = (app->dpad_selected + 1) % 5;
@@ -1142,8 +1198,8 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenManage) {
-        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 4) % 5;
-        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 5;
+        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 5) % 6;
+        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 6;
         else if(event->key == InputKeyBack) { app->screen = ScreenSignals; refresh_view(app); return true; }
         else if(event->key == InputKeyOk) {
             if(app->manage_selected == 0) request_button_rename(app);
@@ -1156,9 +1212,14 @@ static bool main_input(InputEvent* event, void* context) {
             else if(app->manage_selected == 3) {
                 app->screen = ScreenConfirmRemove;
                 refresh_view(app);
-            } else {
+            } else if(app->manage_selected == 4) {
                 app->screen = ScreenDpadAssign;
                 app->dpad_selected = 0;
+                refresh_view(app);
+            } else {
+                app->screen = ScreenMoveButton;
+                app->move_source = app->selected_item;
+                app->move_target = app->selected_item;
                 refresh_view(app);
             }
             return true;
