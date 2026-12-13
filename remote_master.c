@@ -28,7 +28,7 @@
 #define TAG "RemoteMaster"
 #define IR_DIR EXT_PATH("infrared")
 #define MAX_SIGNALS 2048
-#define MAX_TIMINGS 8192
+#define MAX_TIMINGS 1024
 
 typedef struct {
     bool is_raw;
@@ -157,15 +157,17 @@ static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) 
                 infrared_get_protocol_by_name(furi_string_get_cstr(protocol_name));
             if(!infrared_is_protocol_valid(protocol)) break;
 
-            uint8_t address_len = infrared_get_protocol_address_length(protocol);
-            uint8_t command_len = infrared_get_protocol_command_length(protocol);
-            if(address_len == 0 || address_len > 4 || command_len == 0 || command_len > 4) break;
-            if(!flipper_format_read_hex(format, "address", signal->address, address_len)) break;
-            if(!flipper_format_read_hex(format, "command", signal->command, command_len)) break;
+            /*
+             * The protocol length getters return bit lengths, not byte
+             * counts. The .ir file format stores address and command as
+             * four-byte hex fields for every parsed signal.
+             */
+            if(!flipper_format_read_hex(format, "address", signal->address, 4)) break;
+            if(!flipper_format_read_hex(format, "command", signal->command, 4)) break;
 
             signal->protocol = protocol;
-            signal->address_len = address_len;
-            signal->command_len = command_len;
+            signal->address_len = 4;
+            signal->command_len = 4;
             signal->is_raw = false;
             ok = true;
         }
