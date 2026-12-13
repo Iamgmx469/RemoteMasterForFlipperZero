@@ -730,19 +730,19 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
-    const char* labels[4] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON"};
+    const char* labels[5] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON", "ASSIGN D-PAD"};
     canvas_set_font(canvas, FontSecondary);
-    for(size_t i = 0; i < 4; i++) {
-        int y = 16 + (int)i * 11;
+    for(size_t i = 0; i < 5; i++) {
+        int y = 15 + (int)i * 9;
         if(app->manage_selected == i) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, 4, y, 120, 12, 2);
+            canvas_draw_rbox(canvas, 4, y, 120, 10, 2);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, 4, y, 120, 12, 2);
+            canvas_draw_rframe(canvas, 4, y, 120, 10, 2);
         }
-        canvas_draw_str(canvas, 10, y + 9, labels[i]);
+        canvas_draw_str(canvas, 10, y + 8, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
@@ -922,6 +922,11 @@ static bool main_input(InputEvent* event, void* context) {
             size_t removed = app->selected_item;
             if(remove_signal_button(app, removed)) {
                 scan_signal_names(app);
+                for(size_t i = 0; i < 5; i++) {
+                    if(app->dpad_slots[i] == removed) app->dpad_slots[i] = UINT32_MAX;
+                    else if(app->dpad_slots[i] != UINT32_MAX && app->dpad_slots[i] > removed) app->dpad_slots[i]--;
+                }
+                save_dpad_layout(app);
                 if(app->signal_count) {
                     app->selected_item = removed < app->signal_count ? removed : app->signal_count - 1;
                     keep_selected_visible(app);
@@ -940,8 +945,8 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenManage) {
-        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 3) % 4;
-        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 4;
+        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 4) % 5;
+        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 5;
         else if(event->key == InputKeyBack) { app->screen = ScreenSignals; refresh_view(app); return true; }
         else if(event->key == InputKeyOk) {
             if(app->manage_selected == 0) request_button_rename(app);
@@ -951,8 +956,12 @@ static bool main_input(InputEvent* event, void* context) {
                 app->buttons_saved = app->signal_count;
                 learn_start(app);
             } else if(app->manage_selected == 2) request_remote_rename(app);
-            else {
+            else if(app->manage_selected == 3) {
                 app->screen = ScreenConfirmRemove;
+                refresh_view(app);
+            } else {
+                app->screen = ScreenDpadAssign;
+                app->dpad_selected = 0;
                 refresh_view(app);
             }
             return true;
@@ -1011,6 +1020,7 @@ static bool main_input(InputEvent* event, void* context) {
                 furi_string_free(start);
                 if(picked) {
                     if(scan_signal_names(app)) {
+                        load_dpad_layout(app);
                         app->screen = ScreenSignals;
                         app->selected_item = 0;
                         app->layout_scroll = 0;
@@ -1120,6 +1130,7 @@ static RemoteMaster* app_alloc(void) {
     app->storage = furi_record_open(RECORD_STORAGE);
     app->notification = furi_record_open(RECORD_NOTIFICATION);
     app->selected_file = furi_string_alloc();
+    for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = UINT32_MAX;
 
     app->dispatcher = view_dispatcher_alloc();
     view_dispatcher_set_event_callback_context(app->dispatcher, app);
