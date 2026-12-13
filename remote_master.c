@@ -691,8 +691,8 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
     const char* labels[4] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON"};
     canvas_set_font(canvas, FontSecondary);
-    for(size_t i = 0; i < 3; i++) {
-        int y = 20 + (int)i * 14;
+    for(size_t i = 0; i < 4; i++) {
+        int y = 16 + (int)i * 11;
         if(app->manage_selected == i) {
             canvas_set_color(canvas, ColorBlack);
             canvas_draw_rbox(canvas, 4, y, 120, 12, 2);
@@ -898,8 +898,8 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenManage) {
-        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 2) % 3;
-        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 3;
+        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 3) % 4;
+        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 4;
         else if(event->key == InputKeyBack) { app->screen = ScreenSignals; refresh_view(app); return true; }
         else if(event->key == InputKeyOk) {
             if(app->manage_selected == 0) request_button_rename(app);
