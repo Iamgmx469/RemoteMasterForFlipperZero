@@ -887,9 +887,9 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
 }
 
 static void draw_manage(Canvas* canvas, RemoteMaster* app) {
-    static const char* labels[6] = {
+    static const char* labels[7] = {
         "EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME",
-        "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON"
+        "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON", "DELETE SAVED REMOTE"
     };
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
