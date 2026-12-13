@@ -1047,6 +1047,29 @@ static void show_home(RemoteMaster* app) {
     refresh_view(app);
 }
 
+static size_t find_spatial_neighbor(RemoteMaster* app, size_t current, InputKey key) {
+    if(current >= app->signal_count) return SIZE_MAX;
+    int cx = app->button_x[current] + 15;
+    int cy = app->button_y[current] + 5;
+    size_t best = SIZE_MAX;
+    uint32_t best_score = UINT32_MAX;
+    for(size_t i = 0; i < app->signal_count; i++) {
+        if(i == current) continue;
+        int dx = (int)app->button_x[i] + 15 - cx;
+        int dy = (int)app->button_y[i] + 5 - cy;
+        int primary = 0;
+        int secondary = 0;
+        if(key == InputKeyUp) { if(dy >= 0) continue; primary = -dy; secondary = abs(dx); }
+        else if(key == InputKeyDown) { if(dy <= 0) continue; primary = dy; secondary = abs(dx); }
+        else if(key == InputKeyLeft) { if(dx >= 0) continue; primary = -dx; secondary = abs(dy); }
+        else if(key == InputKeyRight) { if(dx <= 0) continue; primary = dx; secondary = abs(dy); }
+        else continue;
+        uint32_t score = (uint32_t)primary * 4U + (uint32_t)secondary;
+        if(score < best_score) { best_score = score; best = i; }
+    }
+    return best;
+}
+
 static bool main_input(InputEvent* event, void* context) {
     RemoteMaster* app = context;
     if(app->screen == ScreenSignals && event->key == InputKeyOk &&
@@ -1284,29 +1307,21 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
 
+    if(app->screen == ScreenSignals) {
+        if(event->key == InputKeyUp || event->key == InputKeyDown ||
+           event->key == InputKeyLeft || event->key == InputKeyRight) {
+            size_t next = find_spatial_neighbor(app, app->selected_item, event->key);
+            if(next != SIZE_MAX) {
+                app->selected_item = next;
+                keep_selected_visible(app);
+            } else if(event->key == InputKeyRight) {
+                app->dpad_focus = true;
+            }
+            refresh_view(app);
+            return true;
+        }
+    }
     switch(event->key) {
-    case InputKeyUp:
-        if(app->selected_item >= 2) app->selected_item -= 2;
-        keep_selected_visible(app);
-        refresh_view(app);
-        return true;
-    case InputKeyDown:
-        if(app->selected_item + 2 < app->signal_count) app->selected_item += 2;
-        else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
-        keep_selected_visible(app);
-        refresh_view(app);
-        return true;
-    case InputKeyLeft:
-        if(app->selected_item > 0 && app->selected_item % 2 != 0) app->selected_item--;
-        keep_selected_visible(app);
-        refresh_view(app);
-        return true;
-    case InputKeyRight:
-        if(app->selected_item % 2 == 1) app->dpad_focus = true;
-        else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
-        keep_selected_visible(app);
-        refresh_view(app);
-        return true;
     case InputKeyOk:
         if(transmit_signal(app, app->selected_item)) {
             static const NotificationSequence sequence_remote_sent = {
