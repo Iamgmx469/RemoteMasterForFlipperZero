@@ -974,10 +974,19 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
     snprintf(line, sizeof(line), "%.18s", furi_string_get_cstr(app->signal_names[app->move_source]));
     canvas_draw_str(canvas, 5, 24, line);
     canvas_draw_rframe(canvas, 12, 28, 104, 26, 3);
-    int preview_x = 18 + ((int)app->button_x[app->move_source] - 16) * 60 / 38;
-    canvas_draw_rbox(canvas, preview_x, 35, 30, 12, 2);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_str_aligned(canvas, preview_x + 15, 43, AlignCenter, AlignCenter, "KEY");
+    size_t max_y = 14;
+    for(size_t i = 0; i < app->signal_count; i++)
+        if(app->button_y[i] > max_y) max_y = app->button_y[i];
+    size_t span_y = max_y > 14 ? max_y - 14 : 1;
+    for(size_t i = 0; i < app->signal_count; i++) {
+        int px = 15 + ((int)app->button_x[i] - 16) * 66 / 38;
+        int py = 30 + (int)(((size_t)(app->button_y[i] - 14) * 20) / span_y);
+        if(i == app->move_source) canvas_draw_rbox(canvas, px, py, 5, 3, 1);
+        else canvas_draw_rframe(canvas, px, py, 5, 3, 1);
+    }
+    canvas_draw_rframe(canvas, 91, 31, 7, 5, 1);
+    canvas_draw_rframe(canvas, 99, 31, 7, 5, 1);
+    canvas_draw_rframe(canvas, 95, 37, 7, 5, 1);
     canvas_set_color(canvas, ColorBlack);
     snprintf(line, sizeof(line), "X:%u Y:%u", app->button_x[app->move_source], app->button_y[app->move_source]);
     canvas_draw_str(canvas, 5, 61, line);
@@ -1045,6 +1054,17 @@ static void show_home(RemoteMaster* app) {
     app->screen = ScreenHome;
     app->selected_item = 0;
     refresh_view(app);
+}
+
+static bool position_is_clear(RemoteMaster* app, size_t moving, uint8_t x, uint16_t y) {
+    for(size_t i = 0; i < app->signal_count; i++) {
+        if(i == moving) continue;
+        int ox = app->button_x[i];
+        int oy = app->button_y[i];
+        if((int)x < ox + 32 && (int)x + 32 > ox &&
+           (int)y < oy + 12 && (int)y + 12 > oy) return false;
+    }
+    return true;
 }
 
 static size_t find_spatial_neighbor(RemoteMaster* app, size_t current, InputKey key) {
@@ -1121,10 +1141,17 @@ static bool main_input(InputEvent* event, void* context) {
     if(app->screen == ScreenMoveButton) {
         size_t i = app->move_source;
         if(event->key == InputKeyBack) { app->screen = ScreenManage; refresh_view(app); return true; }
-        if(event->key == InputKeyUp && app->button_y[i] > 14) app->button_y[i] = app->button_y[i] >= 18 ? app->button_y[i] - 4 : 14;
-        else if(event->key == InputKeyDown && app->button_y[i] < 30000) app->button_y[i] = (uint16_t)(app->button_y[i] + 4);
-        else if(event->key == InputKeyLeft && app->button_x[i] > 16) app->button_x[i] -= 4;
-        else if(event->key == InputKeyRight && app->button_x[i] < 54) app->button_x[i] += 4;
+        uint8_t next_x = app->button_x[i];
+        uint16_t next_y = app->button_y[i];
+        if(event->key == InputKeyUp && next_y > 14) next_y = next_y >= 18 ? next_y - 4 : 14;
+        else if(event->key == InputKeyDown && next_y < 30000) next_y = (uint16_t)(next_y + 4);
+        else if(event->key == InputKeyLeft && next_x > 16) next_x -= 4;
+        else if(event->key == InputKeyRight && next_x < 54) next_x += 4;
+        if((next_x != app->button_x[i] || next_y != app->button_y[i]) &&
+           position_is_clear(app, i, next_x, next_y)) {
+            app->button_x[i] = next_x;
+            app->button_y[i] = next_y;
+        }
         else if(event->key == InputKeyOk) {
             if(save_dpad_layout(app)) { app->screen = ScreenSignals; app->selected_item = i; keep_selected_visible(app); }
             else { app->screen = ScreenManage; show_message(app, "SAVE FAILED", "Layout was not saved."); }
