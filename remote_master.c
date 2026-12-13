@@ -63,6 +63,14 @@ static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length) {
     return value;
 }
 
+/* Check protocol fields before handing them to the firmware encoder. */
+static bool value_fits_bits(uint32_t value, uint8_t bit_count) {
+    if(bit_count > 32) return false;
+    if(bit_count == 32) return true;
+    if(bit_count == 0) return value == 0;
+    return value < (1UL << bit_count);
+}
+
 static void show_message(RemoteMaster* app, const char* title, const char* body) {
     DialogMessage* message = dialog_message_alloc();
     dialog_message_set_header(message, title, 64, 8, AlignCenter, AlignTop);
@@ -164,6 +172,15 @@ static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) 
              */
             if(!flipper_format_read_hex(format, "address", signal->address, 4)) break;
             if(!flipper_format_read_hex(format, "command", signal->command, 4)) break;
+
+            uint32_t address = bytes_to_u32_le(signal->address, 4);
+            uint32_t command = bytes_to_u32_le(signal->command, 4);
+            uint8_t address_bits = infrared_get_protocol_address_length(protocol);
+            uint8_t command_bits = infrared_get_protocol_command_length(protocol);
+            if(!value_fits_bits(address, address_bits) ||
+               !value_fits_bits(command, command_bits)) {
+                break;
+            }
 
             signal->protocol = protocol;
             signal->address_len = 4;
