@@ -840,12 +840,13 @@ static void keep_selected_visible(RemoteMaster* app) {
         app->layout_scroll = 0;
         return;
     }
-    size_t row = app->selected_item / 2;
-    size_t y = 14 + row * 12;
+    size_t y = app->button_y[app->selected_item];
     if(y < app->layout_scroll + 14) app->layout_scroll = y > 14 ? y - 14 : 0;
     else if(y + 10 > app->layout_scroll + 57) app->layout_scroll = y + 10 - 57;
-    size_t rows = (app->signal_count + 1) / 2;
-    size_t max_scroll = rows * 12 > 43 ? rows * 12 - 43 : 0;
+    size_t max_y = 14;
+    for(size_t i = 0; i < app->signal_count; i++)
+        if((size_t)app->button_y[i] > max_y) max_y = app->button_y[i];
+    size_t max_scroll = max_y + 10 > 57 ? max_y + 10 - 57 : 0;
     if(app->layout_scroll > max_scroll) app->layout_scroll = max_scroll;
 }
 
@@ -889,24 +890,21 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
     // Two-column command bank scrolls independently of the fixed D-pad.
-    size_t first_row = app->layout_scroll / 12;
-    size_t last_row = (app->layout_scroll + 43) / 12 + 1;
-    size_t first_index = first_row * 2;
-    size_t end_index = (last_row + 1) * 2;
-    if(end_index > app->signal_count) end_index = app->signal_count;
-    for(size_t i = first_index; i < end_index; i++) {
+    for(size_t i = 0; i < app->signal_count; i++) {
         draw_remote_button(canvas, app, i);
     }
 
-    // A slim scrollbar indicates position without consuming a row of keys.
-    size_t rows = (app->signal_count + 1) / 2;
-    size_t content_height = rows * 12;
+    // Scroll range follows the lowest positioned key.
+    size_t max_y = 14;
+    for(size_t i = 0; i < app->signal_count; i++)
+        if((size_t)app->button_y[i] > max_y) max_y = app->button_y[i];
+    size_t content_height = max_y + 10 - 14;
     if(content_height > 43) {
         canvas_set_color(canvas, ColorBlack);
         canvas_draw_line(canvas, 121, 15, 121, 58);
         size_t thumb_h = (43 * 43) / content_height;
         if(thumb_h < 4) thumb_h = 4;
-        size_t max_scroll = content_height - 43;
+        size_t max_scroll = content_height > 43 ? content_height - 43 : 0;
         int thumb_y = 15 + (int)((app->layout_scroll * (43 - thumb_h)) / max_scroll);
         canvas_draw_box(canvas, 119, thumb_y, 4, (int)thumb_h);
     }
