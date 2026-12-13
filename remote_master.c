@@ -215,9 +215,9 @@ static void signal_selected(void* context, uint32_t index) {
     if(index >= app->signal_count) return;
 
     if(transmit_signal(app, index)) {
-        submenu_set_header(app->menu, "Sent - select another command");
+        submenu_set_header(app->menu, "Sent!  Choose another button");
     } else {
-        submenu_set_header(app->menu, "Unsupported or unreadable signal");
+        submenu_set_header(app->menu, "Could not read this button");
     }
 }
 
@@ -240,12 +240,12 @@ static void browse_library(RemoteMaster* app) {
     if(!picked) return;
 
     if(!scan_signal_names(app)) {
-        show_message(app, "No commands found", "This .ir file has no readable commands.");
+        show_message(app, "Empty remote", "No readable buttons\nwere found in this file.");
         return;
     }
 
     submenu_reset(app->menu);
-    submenu_set_header(app->menu, "OK sends the selected command");
+    submenu_set_header(app->menu, "OK = Send   Back = Menu");
     for(size_t i = 0; i < app->signal_count; i++) {
         submenu_add_item(
             app->menu,
@@ -266,12 +266,12 @@ static void home_selected(void* context, uint32_t index) {
         show_message(
             app,
             "Capture a signal",
-            "Open Infrared > Learn New Remote. Save the remote in /ext/infrared, then browse it here.");
+            "Infrared > Learn New Remote.\nSave to /ext/infrared,\nthen open this library.");
     } else if(index == 2) {
         show_message(
             app,
             "Remote Master",
-            "Browse saved .ir remotes and press OK to transmit. Back returns to this menu.");
+            "Choose a .ir file, then\nselect a button to send it.\nBack returns to the menu.");
     }
 }
 
