@@ -685,9 +685,9 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
     size_t len = strlen(name);
     if(len >= sizeof(label)) len = sizeof(label) - 1;
     memcpy(label, name, len);
-    label[len] = '\\0';
+    label[len] = '\0';
     canvas_set_font(canvas, FontSecondary);
-    while(canvas_string_width(canvas, label) > 21 && len > 1) label[--len] = '\\0';
+    while(canvas_string_width(canvas, label) > 21 && len > 1) label[--len] = '\0';
     canvas_draw_str_aligned(canvas, x + 12, y + 8, AlignCenter, AlignCenter, label);
 }
 
