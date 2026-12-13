@@ -479,7 +479,7 @@ static void load_dpad_layout(RemoteMaster* app) {
     flipper_format_free(format);
     if(have_positions) for(size_t i = 0; i < app->signal_count; i++) {
         uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
-        if(x >= 16 && x <= 54 && y >= 14 && y <= 4096) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
+        if(x >= 16 && x <= 54 && y >= 14 && y <= 30000) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
     }
     free(positions);
 }
@@ -846,7 +846,8 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     size_t visible_bottom = app->layout_scroll + 60;
     for(size_t i = 0; i < app->signal_count; i++) {
         if(app->button_y[i] >= visible_top && app->button_y[i] <= visible_bottom)
-            draw_remote_button(canvas, app, i);\n    }
+            draw_remote_button(canvas, app, i);
+    }
 
     // Scroll range follows the lowest positioned key.
     size_t max_y = 14;
@@ -1098,7 +1099,7 @@ static bool main_input(InputEvent* event, void* context) {
         size_t i = app->move_source;
         if(event->key == InputKeyBack) { app->screen = ScreenManage; refresh_view(app); return true; }
         if(event->key == InputKeyUp && app->button_y[i] > 14) app->button_y[i] = app->button_y[i] >= 18 ? app->button_y[i] - 4 : 14;
-        else if(event->key == InputKeyDown && app->button_y[i] < 4092) app->button_y[i] += 4;
+        else if(event->key == InputKeyDown && app->button_y[i] < 30000) app->button_y[i] = (uint16_t)(app->button_y[i] + 4);
         else if(event->key == InputKeyLeft && app->button_x[i] > 16) app->button_x[i] -= 4;
         else if(event->key == InputKeyRight && app->button_x[i] < 54) app->button_x[i] += 4;
         else if(event->key == InputKeyOk) {
