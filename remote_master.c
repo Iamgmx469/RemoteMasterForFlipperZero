@@ -208,7 +208,7 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str(canvas, 5, 23, "YOUR INFRARED CONTROL CENTRE");
 
-    const char* labels[4] = {"IR LIBRARY", "DEVICES  SOON", "MACROS  SOON", "SETTINGS  SOON"};
+    const char* labels[4] = {"IR LIBRARY", "DEVICES *", "MACROS *", "SETTINGS *"};
     const int xs[4] = {4, 66, 4, 66};
     const int ys[4] = {28, 28, 46, 46};
     for(uint8_t i = 0; i < 4; i++) {
