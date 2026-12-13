@@ -1112,6 +1112,10 @@ static bool main_input(InputEvent* event, void* context) {
         if(event->key == InputKeyOk) {
             size_t removed = app->selected_item;
             if(remove_signal_button(app, removed)) {
+                for(size_t i = removed; i + 1 < app->signal_count; i++) {
+                    app->button_x[i] = app->button_x[i + 1];
+                    app->button_y[i] = app->button_y[i + 1];
+                }
                 scan_signal_names(app);
                 for(size_t i = 0; i < 5; i++) {
                     if(app->dpad_slots[i] == removed) app->dpad_slots[i] = UINT32_MAX;
@@ -1366,7 +1370,14 @@ static bool app_navigation(void* context) {
     if(app->screen == ScreenLearn) {
         learn_stop(app);
         if(app->remote_file_created) {
+            size_t previous_count = app->signal_count;
             scan_signal_names(app);
+            if(app->signal_count > previous_count && app->signal_count <= MAX_SIGNALS) {
+                size_t added = app->signal_count - 1;
+                app->button_x[added] = (added % 2) ? 52 : 17;
+                app->button_y[added] = (uint8_t)(14 + (added / 2) * 12);
+                save_dpad_layout(app);
+            }
             if(app->signal_count) {
                 app->selected_item = app->signal_count - 1;
                 keep_selected_visible(app);
