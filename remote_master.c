@@ -890,22 +890,29 @@ static bool main_input(InputEvent* event, void* context) {
 
     switch(event->key) {
     case InputKeyUp:
-        if(app->selected_item >= 2) app->selected_item -= 2;
+        if(app->selected_item >= 3) app->selected_item -= 3;
+        if(app->selected_item < app->signal_count) {
+            size_t y = app->selected_item < 24 ?
+                (size_t[]){28,28,58,58,58,84,84,84,110,110,110,136,136,136,166,166,166,190,190,214,214,238,264,264}[app->selected_item] : 28;
+            if(y < app->layout_scroll) app->layout_scroll = y;
+        }
         refresh_view(app);
         return true;
     case InputKeyDown:
-        if(app->selected_item + 2 < app->signal_count) app->selected_item += 2;
+        if(app->selected_item + 3 < app->signal_count) app->selected_item += 3;
         else if(app->selected_item + 1 < app->signal_count) app->selected_item++;
+        if(app->selected_item < 24) {
+            size_t y = (size_t[]){28,28,58,58,58,84,84,84,110,110,110,136,136,136,166,166,166,190,190,214,214,238,264,264}[app->selected_item];
+            if(y > app->layout_scroll + 38) app->layout_scroll = y - 38;
+        }
         refresh_view(app);
         return true;
     case InputKeyLeft:
-        if(app->selected_item % 2 == 1) {
-            app->selected_item--;
-            refresh_view(app);
-        }
+        if(app->selected_item > 0 && app->selected_item % 3 != 0) app->selected_item--;
+        refresh_view(app);
         return true;
     case InputKeyRight:
-        if(app->selected_item % 2 == 0 && app->selected_item + 1 < app->signal_count)
+        if(app->selected_item + 1 < app->signal_count && app->selected_item % 3 != 2)
             app->selected_item++;
         refresh_view(app);
         return true;
