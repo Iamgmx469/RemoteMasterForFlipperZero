@@ -826,18 +826,40 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
         canvas_draw_box(canvas, 119, thumb_y, 4, (int)thumb_h);
     }
 
-    // Fixed five-way navigation cluster, part of the remote artwork.
+    // Fixed five-way D-pad. Enter D-pad mode by pressing Right from
+    // the right-hand command column; Back returns to the command bank.
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_rframe(canvas, 96, 18, 10, 9, 2);
+    if(app->dpad_focus) {
+        canvas_draw_rbox(canvas, 96, 18, 10, 9, 2);
+        canvas_set_color(canvas, ColorWhite);
+    } else canvas_draw_rframe(canvas, 96, 18, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 101, 25, AlignCenter, AlignCenter, "^");
-    canvas_draw_rframe(canvas, 87, 28, 10, 9, 2);
+    canvas_set_color(canvas, ColorBlack);
+    if(app->dpad_focus) {
+        canvas_draw_rbox(canvas, 87, 28, 10, 9, 2);
+        canvas_set_color(canvas, ColorWhite);
+    } else canvas_draw_rframe(canvas, 87, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 92, 35, AlignCenter, AlignCenter, "<");
-    canvas_draw_rframe(canvas, 97, 28, 10, 9, 2);
+    canvas_set_color(canvas, ColorBlack);
+    if(app->dpad_focus) {
+        canvas_draw_rbox(canvas, 97, 28, 10, 9, 2);
+        canvas_set_color(canvas, ColorWhite);
+    } else canvas_draw_rframe(canvas, 97, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 102, 35, AlignCenter, AlignCenter, "OK");
-    canvas_draw_rframe(canvas, 107, 28, 10, 9, 2);
+    canvas_set_color(canvas, ColorBlack);
+    if(app->dpad_focus) {
+        canvas_draw_rbox(canvas, 107, 28, 10, 9, 2);
+        canvas_set_color(canvas, ColorWhite);
+    } else canvas_draw_rframe(canvas, 107, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 112, 35, AlignCenter, AlignCenter, ">");
-    canvas_draw_rframe(canvas, 96, 38, 10, 9, 2);
+    canvas_set_color(canvas, ColorBlack);
+    if(app->dpad_focus) {
+        canvas_draw_rbox(canvas, 96, 38, 10, 9, 2);
+        canvas_set_color(canvas, ColorWhite);
+    } else canvas_draw_rframe(canvas, 96, 38, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 101, 45, AlignCenter, AlignCenter, "v");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, 86, 55, app->dpad_focus ? "BACK EXIT" : "RIGHT D-PAD");
 }
 static void draw_dpad_assign(Canvas* canvas, RemoteMaster* app) {
     static const char* names[5] = {"UP", "LEFT", "OK / SELECT", "RIGHT", "DOWN"};
@@ -884,7 +906,7 @@ static void draw_dpad_choose(Canvas* canvas, RemoteMaster* app) {
     snprintf(heading, sizeof(heading), "D-pad position %u", (unsigned)(app->dpad_selected + 1));
     canvas_draw_str(canvas, 5, 22, heading);
     size_t first = app->layout_scroll / 10;
-    size_t last = (app->layout_scroll + 38) / 10 + 1;
+    size_t last = (app->layout_scroll + 30) / 10 + 1;
     if(last > app->signal_count) last = app->signal_count;
     for(size_t i = first; i < last; i++) {
         int y = 26 + (int)(i * 10 - app->layout_scroll);
@@ -1026,10 +1048,12 @@ static bool main_input(InputEvent* event, void* context) {
     if(app->screen == ScreenDpadChoose) {
         if(event->key == InputKeyUp) {
             if(app->selected_item > 0) app->selected_item--;
-            keep_selected_visible(app);
+            size_t y = app->selected_item * 10;
+            if(y < app->layout_scroll) app->layout_scroll = y;
         } else if(event->key == InputKeyDown) {
             if(app->selected_item + 1 < app->signal_count) app->selected_item++;
-            keep_selected_visible(app);
+            size_t y = app->selected_item * 10;
+            if(y + 30 > app->layout_scroll + 30) app->layout_scroll = y + 10 - 30;
         } else if(event->key == InputKeyBack) {
             app->screen = ScreenDpadAssign;
             refresh_view(app);
