@@ -1,15 +1,15 @@
 # Remote Master for Flipper Zero
 
-Remote Master is a native Flipper Zero infrared remote-control app. The first working milestone focuses on browsing existing IR libraries and transmitting their saved commands.
+Remote Master is a native Flipper Zero infrared remote-control app. The current milestone browses saved IR libraries and transmits their commands.
 
 ## Current features
 
 - Dashboard with quick access to the IR library and capture instructions
 - Browse `.ir` files under `/ext/infrared`, including subfolders
-- List the commands stored in a selected remote/database
+- List commands stored in a selected remote/database
 - Transmit supported decoded protocols and raw timing signals
-- Return to the dashboard and choose another remote
-- Heap-allocated signal buffers to keep large raw captures off the app stack
+- Heap-allocated raw timing buffers, rather than large fixed stack buffers
+- 10×10 FAP app icon
 
 ## First-use guide
 
@@ -32,17 +32,17 @@ GitHub Actions builds a FAP using the Unleashed SDK index. Pushes to `main` and 
 
 The resulting `.fap` is uploaded as a workflow artifact.
 
-## Roadmap
+## Planned work
 
 - In-app IR learning and saving
 - User-created device profiles and custom remote layouts
 - Rename, reorder, and delete saved commands
 - Macro Studio with ordered commands and configurable delays
 - Profile and macro management stored on the SD card
-- App icon and further interface polish
+- A more polished, purpose-built interface
 
-## Compatibility and safety
+## Compatibility and testing
 
-Remote Master uses the Flipper firmware's exported infrared transmission APIs. Decoded signals are sent only when their protocol is supported by the installed firmware. Raw signals are replayed from their stored timing data. Some unusual or malformed files may be rejected rather than transmitted.
+Remote Master uses the firmware's exported infrared transmission APIs. Decoded signals are transmitted only when their protocol is supported by the installed firmware. Raw signals are replayed from their stored timing data. Unsupported or malformed entries may be rejected.
 
-This is an early development build. A successful compile is not the same as hardware verification; test against devices you own or are authorised to control.
+A successful compile does not prove that transmission works on hardware. The current build still needs testing on a physical Flipper Zero running Unleashed 0.97. Test with devices you own or are authorised to control.
