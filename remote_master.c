@@ -839,6 +839,68 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_rframe(canvas, 96, 38, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 101, 45, AlignCenter, AlignCenter, "v");
 }
+static void draw_dpad_assign(Canvas* canvas, RemoteMaster* app) {
+    static const char* names[5] = {"UP", "LEFT", "OK / SELECT", "RIGHT", "DOWN"};
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, "ASSIGN D-PAD");
+    canvas_set_font(canvas, FontSecondary);
+    for(size_t i = 0; i < 5; i++) {
+        int y = 16 + (int)i * 9;
+        if(app->dpad_selected == i) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rbox(canvas, 4, y, 120, 9, 2);
+            canvas_set_color(canvas, ColorWhite);
+        } else {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rframe(canvas, 4, y, 120, 9, 2);
+        }
+        char line[28];
+        if(app->dpad_slots[i] < app->signal_count) {
+            snprintf(line, sizeof(line), "%s: %.15s", names[i],
+                     furi_string_get_cstr(app->signal_names[app->dpad_slots[i]]));
+        } else {
+            snprintf(line, sizeof(line), "%s: (not assigned)", names[i]);
+        }
+        canvas_draw_str(canvas, 8, y + 7, line);
+    }
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, 4, 63, "OK CHOOSE   BACK RETURN");
+}
+
+static void draw_dpad_choose(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, "CHOOSE COMMAND");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    char heading[24];
+    snprintf(heading, sizeof(heading), "D-pad position %u", (unsigned)(app->dpad_selected + 1));
+    canvas_draw_str(canvas, 5, 22, heading);
+    size_t first = app->layout_scroll / 10;
+    size_t last = (app->layout_scroll + 38) / 10 + 1;
+    if(last > app->signal_count) last = app->signal_count;
+    for(size_t i = first; i < last; i++) {
+        int y = 26 + (int)(i * 10 - app->layout_scroll);
+        if(i == app->selected_item) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rbox(canvas, 4, y - 7, 120, 9, 2);
+            canvas_set_color(canvas, ColorWhite);
+        } else {
+            canvas_set_color(canvas, ColorBlack);
+        }
+        canvas_draw_str(canvas, 8, y, furi_string_get_cstr(app->signal_names[i]));
+    }
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, 4, 63, "OK ASSIGN   BACK CANCEL");
+}
+
 static void draw_confirm_remove(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
