@@ -37,16 +37,18 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 ### IR library
 - **Up / Down:** move through button rows
 - **Left / Right:** select between the two command columns
-- The five-way D-pad is shown as part of the remote face; assigning learned commands to those positions is part of the upcoming layout editor
+- **Right** from the right-hand command column enters D-pad mode; **Back** exits it
+- In D-pad mode, Up, Down, Left, Right, and OK transmit the command assigned to that position
 - **OK:** transmit the selected command
 - **Hold OK:** open Manage Remote for the selected remote
 - **Back:** return to the dashboard
 
 ### Manage Remote
-- **Up / Down:** choose Rename Button, Add Button, Rename Remote, or Remove Button
+- **Up / Down:** choose Rename Button, Add Button, Rename Remote, Remove Button, or Assign D-pad
 - **OK:** open the selected action
 - **Add Button:** learn and append another command to the currently selected remote
 - **Remove Button:** confirm to remove the selected command from the current remote's `.ir` file; other remotes are not changed
+- **Assign D-pad:** choose Up, Left, OK/Select, Right, or Down, then select a learned command to bind to that position. Assignments are saved alongside the remote.
 - **Back:** return to the remote's button grid
 
 ### Learn IR
@@ -55,7 +57,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 
 ## Planned work
 
-- Assign learned commands to the remote's dedicated D-pad and other custom positions
+- Assign learned commands to additional custom positions and edit the remote's full button layout
 - Editable remote layouts and button placement
 - Reorder and delete saved buttons
 - Macro Studio with ordered commands and configurable delays
