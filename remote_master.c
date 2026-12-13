@@ -61,6 +61,7 @@ struct RemoteMaster {
     size_t signal_count;
     size_t selected_item;
     size_t manage_selected;
+    size_t layout_scroll;
     RemoteScreen screen;
     InfraredWorker* worker;
     bool captured;
@@ -652,54 +653,97 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
 }
 
+static void draw_remote_button(
+    Canvas* canvas,
+    RemoteMaster* app,
+    size_t index,
+    int x,
+    int y,
+    int w,
+    int h,
+    bool accent) {
+    int screen_y = y - (int)app->layout_scroll + 16;
+    if(screen_y + h < 15 || screen_y > 55) return;
+    bool selected = index == app->selected_item;
+    if(selected) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rbox(canvas, x, screen_y, w, h, 3);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rframe(canvas, x, screen_y, w, h, 3);
+    }
+    const char* name = index < app->signal_count ?
+        furi_string_get_cstr(app->signal_names[index]) : "+";
+    char label[20];
+    size_t len = strlen(name);
+    if(len > sizeof(label) - 1) len = sizeof(label) - 1;
+    memcpy(label, name, len);
+    label[len] = '\0';
+    canvas_set_font(canvas, FontSecondary);
+    while(canvas_string_width(canvas, label) > w - 4 && len > 3) label[--len] = '\0';
+    canvas_draw_str_aligned(canvas, x + w / 2, screen_y + h / 2 + 3,
+                            AlignCenter, AlignCenter, label);
+    UNUSED(accent);
+}
+
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
+    // The remote is drawn as a tall pixel-style canvas. The viewport scrolls
+    // vertically while the selected physical button remains highlighted.
+    static const uint8_t slot_x[24] = {
+        24, 80, 24, 60, 96, 24, 60, 96, 24, 60, 96, 24,
+        60, 96, 24, 60, 96, 60, 24, 60, 96, 60, 24, 96};
+    static const uint16_t slot_y[24] = {
+        28, 28, 58, 58, 58, 84, 84, 84, 110, 110, 110, 136,
+        136, 136, 166, 166, 166, 190, 190, 214, 214, 238, 264, 264};
+    static const uint8_t slot_w[24] = {
+        28, 28, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24,
+        24, 24, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28};
+    static const uint8_t slot_h[24] = {
+        14, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+        16, 16, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14};
+
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, 0, 0, 128, 14);
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 10, "REMOTE BUTTONS");
+    canvas_draw_str(canvas, 5, 10, "REMOTE CONTROL");
+    char position[16];
+    snprintf(position, sizeof(position), "%u/%u",
+             (unsigned)(app->selected_item + 1), (unsigned)app->signal_count);
+    canvas_draw_str_aligned(canvas, 123, 10, AlignRight, AlignBottom, position);
 
+    int body_y = 16 - (int)app->layout_scroll;
+    // Pixel-art casing, shoulder and IR emitter.
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
-    size_t page = app->selected_item / SIGNALS_PER_PAGE;
-    size_t page_count = (app->signal_count + SIGNALS_PER_PAGE - 1) / SIGNALS_PER_PAGE;
-    char page_label[24];
-    snprintf(page_label, sizeof(page_label), "%u/%u", (unsigned)(page + 1), (unsigned)page_count);
-    canvas_draw_str_aligned(canvas, 123, 10, AlignRight, AlignBottom, page_label);
+    canvas_draw_box(canvas, 13, body_y + 4, 102, 274);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 18, body_y + 9, 92, 264);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 21, body_y + 12, 86, 258);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 25, body_y + 16, 78, 250);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 55, body_y, 18, 13);
+    canvas_draw_box(canvas, 49, body_y + 11, 30, 7);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 55, body_y + 3, 18, 7);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 57, body_y + 5, 14, 4);
 
-    size_t first = page * SIGNALS_PER_PAGE;
-    const int xs[4] = {4, 66, 4, 66};
-    const int ys[4] = {18, 18, 38, 38};
-    for(size_t cell = 0; cell < SIGNALS_PER_PAGE; cell++) {
-        size_t index = first + cell;
-        if(index >= app->signal_count) break;
-        bool selected = index == app->selected_item;
-        if(selected) {
-            canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, xs[cell], ys[cell], 58, 18, 3);
-            canvas_set_color(canvas, ColorWhite);
-        } else {
-            canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, xs[cell], ys[cell], 58, 18, 3);
-        }
-        const char* source = furi_string_get_cstr(app->signal_names[index]);
-        char label[28];
-        size_t len = strlen(source);
-        if(len >= sizeof(label)) len = sizeof(label) - 1;
-        memcpy(label, source, len);
-        label[len] = '\0';
-        while(canvas_string_width(canvas, label) > 50 && len > 4) label[--len] = '\0';
-        if(strlen(source) > len && len >= 4) {
-            label[len - 3] = '.';
-            label[len - 2] = '.';
-            label[len - 1] = '.';
-        }
-        canvas_draw_str_aligned(canvas, xs[cell] + 29, ys[cell] + 12,
-                                AlignCenter, AlignCenter, label);
+    // Keypad and navigation wells are drawn first; learned commands sit on top.
+    for(size_t i = 0; i < 24; i++) {
+        int y = (int)slot_y[i] - (int)app->layout_scroll + 16;
+        if(y + slot_h[i] < 15 || y > 55) continue;
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rframe(canvas, slot_x[i] - 2, y - 2,
+                           slot_w[i] + 4, slot_h[i] + 4, 2);
+        draw_remote_button(canvas, app, i, slot_x[i], slot_y[i],
+                           slot_w[i], slot_h[i], i < 2);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "OK SEND   HOLD OK MANAGE");
+    canvas_draw_str(canvas, 4, 63, "UP/DOWN SCROLL  OK SEND");
 }
 
 static void draw_learn(Canvas* canvas, RemoteMaster* app) {
