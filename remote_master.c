@@ -65,6 +65,7 @@ struct RemoteMaster {
     size_t remote_scroll;
     size_t selected_item;
     size_t manage_selected;
+    size_t manage_scroll;
     size_t layout_scroll;
     uint32_t dpad_slots[5];
     uint8_t button_x[MAX_SIGNALS];
@@ -886,28 +887,31 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
 }
 
 static void draw_manage(Canvas* canvas, RemoteMaster* app) {
+    static const char* labels[6] = {
+        "EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME",
+        "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON"
+    };
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, 0, 128, 14);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
-    const char* labels[6] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON", "ASSIGN D-PAD", "MOVE BUTTON"};
     canvas_set_font(canvas, FontSecondary);
-    for(size_t i = 0; i < 6; i++) {
-        int y = 14 + (int)i * 7;
-        if(app->manage_selected == i) {
+    canvas_draw_str(canvas, 4, 9, "MANAGE REMOTE");
+    canvas_draw_line(canvas, 0, 12, 127, 12);
+    // Four clear rows at a time; the remaining actions are reached by scrolling.
+    for(size_t row = 0; row < 4; row++) {
+        size_t i = app->manage_scroll + row;
+        if(i >= 6) break;
+        int y = 15 + (int)row * 11;
+        if(i == app->manage_selected) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, 4, y, 120, 7, 2);
+            canvas_draw_box(canvas, 3, y, 122, 10);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, 4, y, 120, 7, 2);
         }
-        canvas_draw_str(canvas, 10, y + 6, labels[i]);
+        canvas_draw_str(canvas, 8, y + 8, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
+    canvas_draw_str(canvas, 4, 63, "UP/DOWN   OK SELECT");
 }
 
 static void keep_selected_visible(RemoteMaster* app) {
@@ -1345,6 +1349,8 @@ static bool main_input(InputEvent* event, void* context) {
             }
             return true;
         } else return false;
+        if(app->manage_selected < app->manage_scroll) app->manage_scroll = app->manage_selected;
+        if(app->manage_selected >= app->manage_scroll + 4) app->manage_scroll = app->manage_selected - 3;
         refresh_view(app);
         return true;
     }
