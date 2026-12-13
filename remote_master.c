@@ -24,7 +24,7 @@
 #define SIGNALS_PER_PAGE 4
 
 typedef enum { ScreenHome, ScreenSignals, ScreenLearn, ScreenCaptured } RemoteScreen;
-typedef enum { TextStageDevice, TextStageButton } TextStage;
+typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice } TextStage;
 
 typedef struct {
     bool is_raw;
@@ -52,6 +52,7 @@ struct RemoteMaster {
     char device_name[32];
     char button_name[32];
     char device_path[128];
+    char rename_old_path[128];
     bool remote_file_created;
     size_t buttons_saved;
     FuriString* selected_file;
@@ -170,7 +171,41 @@ static bool save_captured_signal(RemoteMaster* app) {
 
 static void text_input_result(void* context) {
     RemoteMaster* app = context;
-    if(app->text_stage == TextStageDevice) {
+    if(app->text_stage == TextStageRenameDevice) {
+        char new_name[32] = {0};
+        size_t out = 0;
+        for(size_t i = 0; app->device_name[i] && out < sizeof(new_name) - 1; i++) {
+            char ch = app->device_name[i];
+            if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+               (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') {
+                new_name[out++] = ch;
+            } else if(ch == ' ' && out > 0 && new_name[out - 1] != '_') {
+                new_name[out++] = '_';
+            }
+        }
+        while(out > 0 && new_name[out - 1] == '_') new_name[--out] = '\\0';
+        if(out == 0) {
+            show_message(app, "INVALID NAME", "Enter a remote name.");
+            return;
+        }
+        char new_path[128];
+        snprintf(new_path, sizeof(new_path), "%s/%s.ir", IR_DIR, new_name);
+        if(strcmp(new_path, app->rename_old_path) == 0) {
+            show_home(app);
+            return;
+        }
+        FS_Error result = storage_common_rename(
+            app->storage, app->rename_old_path, new_path);
+        if(result == FSE_OK) {
+            furi_string_set_str(app->selected_file, new_path);
+            show_message(app, "REMOTE RENAMED", "Remote name updated.");
+            app->screen = ScreenSignals;
+        } else {
+            show_message(app, "RENAME FAILED", "Name may already exist.");
+            app->screen = ScreenSignals;
+        }
+        refresh_view(app);
+    } else if(app->text_stage == TextStageDevice) {
         size_t out = 0;
         for(size_t i = 0; app->device_name[i] && out < sizeof(app->device_name) - 1; i++) {
             char ch = app->device_name[i];
@@ -220,6 +255,25 @@ static void request_device_name(RemoteMaster* app) {
     strlcpy(app->device_name, "My Remote", sizeof(app->device_name));
     text_input_reset(app->text_input);
     text_input_set_header_text(app->text_input, "Name this remote");
+    text_input_set_result_callback(app->text_input, text_input_result, app,
+                                   app->device_name, sizeof(app->device_name), true);
+    view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
+}
+
+static void request_remote_rename(RemoteMaster* app) {
+    const char* path = furi_string_get_cstr(app->selected_file);
+    strlcpy(app->rename_old_path, path, sizeof(app->rename_old_path));
+    const char* base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    size_t len = strlen(base);
+    if(len > 3 && strcmp(base + len - 3, ".ir") == 0) len -= 3;
+    if(len >= sizeof(app->device_name)) len = sizeof(app->device_name) - 1;
+    memcpy(app->device_name, base, len);
+    app->device_name[len] = '\\0';
+    for(size_t i = 0; i < len; i++) if(app->device_name[i] == '_') app->device_name[i] = ' ';
+    app->text_stage = TextStageRenameDevice;
+    text_input_reset(app->text_input);
+    text_input_set_header_text(app->text_input, "Rename remote");
     text_input_set_result_callback(app->text_input, text_input_result, app,
                                    app->device_name, sizeof(app->device_name), true);
     view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
@@ -506,7 +560,7 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
                                 AlignCenter, AlignCenter, label);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK SEND");
+    canvas_draw_str(canvas, 4, 63, "OK SEND   HOLD OK RENAME");
 }
 
 static void draw_learn(Canvas* canvas, RemoteMaster* app) {
@@ -554,6 +608,11 @@ static void show_home(RemoteMaster* app) {
 
 static bool main_input(InputEvent* event, void* context) {
     RemoteMaster* app = context;
+    if(app->screen == ScreenSignals && event->key == InputKeyOk &&
+       event->type == InputTypeLong) {
+        request_remote_rename(app);
+        return true;
+    }
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
 
     if(app->screen == ScreenLearn) return false;
