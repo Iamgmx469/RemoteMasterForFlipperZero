@@ -239,7 +239,7 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_set_font(canvas, FontSecondary);
     size_t page = app->selected_item / SIGNALS_PER_PAGE;
     size_t page_count = (app->signal_count + SIGNALS_PER_PAGE - 1) / SIGNALS_PER_PAGE;
-    char page_label[12];
+    char page_label[24];
     snprintf(page_label, sizeof(page_label), "%u/%u", (unsigned)(page + 1), (unsigned)page_count);
     canvas_draw_str_aligned(canvas, 123, 10, AlignRight, AlignBottom, page_label);
 
