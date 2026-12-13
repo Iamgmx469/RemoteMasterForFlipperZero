@@ -11,6 +11,7 @@
 #include <flipper_format/flipper_format.h>
 #include <infrared.h>
 #include <infrared_transmit.h>
+#include <infrared_worker.h>
 
 #define IR_DIR EXT_PATH("infrared")
 #define VIEW_MAIN 0
@@ -18,7 +19,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenLearn, ScreenCaptured } RemoteScreen;
 
 typedef struct {
     bool is_raw;
@@ -45,11 +46,127 @@ struct RemoteMaster {
     size_t signal_count;
     size_t selected_item;
     RemoteScreen screen;
+    InfraredWorker* worker;
+    bool captured;
+    bool captured_raw;
+    InfraredMessage captured_message;
+    uint32_t* captured_timings;
+    size_t captured_timings_size;
 };
 
 typedef struct {
     RemoteMaster* app;
 } RemoteViewModel;
+
+#define EVENT_SIGNAL_CAPTURED 1
+#define LEARNED_IR_PATH EXT_PATH("infrared/RemoteMaster_Learned.ir")
+
+static void infrared_received(void* context, InfraredWorkerSignal* received) {
+    RemoteMaster* app = context;
+    if(app->captured) return;
+    if(infrared_worker_signal_is_decoded(received)) {
+        const InfraredMessage* message = infrared_worker_get_decoded_signal(received);
+        if(message) {
+            app->captured_message = *message;
+            app->captured_raw = false;
+            app->captured = true;
+        }
+    } else {
+        const uint32_t* timings = NULL;
+        size_t count = 0;
+        infrared_worker_get_raw_signal(received, &timings, &count);
+        if(timings && count && count <= MAX_TIMINGS) {
+            app->captured_timings = malloc(sizeof(uint32_t) * count);
+            if(app->captured_timings) {
+                memcpy(app->captured_timings, timings, sizeof(uint32_t) * count);
+                app->captured_timings_size = count;
+                app->captured_raw = true;
+                app->captured = true;
+            }
+        }
+    }
+    if(app->captured) view_dispatcher_send_custom_event(app->dispatcher, EVENT_SIGNAL_CAPTURED);
+}
+
+static void learn_stop(RemoteMaster* app) {
+    if(app->worker) {
+        infrared_worker_rx_stop(app->worker);
+        infrared_worker_free(app->worker);
+        app->worker = NULL;
+    }
+}
+
+static bool save_captured_signal(RemoteMaster* app) {
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
+    bool opened = false;
+    bool ok = false;
+    do {
+        opened = flipper_format_file_open_always(format, LEARNED_IR_PATH);
+        if(!opened) break;
+        if(!flipper_format_write_header_cstr(format, "IR signals", 1)) break;
+        if(!flipper_format_write_string_cstr(format, "name", "Learned")) break;
+        if(app->captured_raw) {
+            uint32_t frequency = INFRARED_COMMON_CARRIER_FREQUENCY;
+            float duty_cycle = INFRARED_COMMON_DUTY_CYCLE;
+            if(!flipper_format_write_string_cstr(format, "type", "raw")) break;
+            if(!flipper_format_write_uint32(format, "frequency", &frequency, 1)) break;
+            if(!flipper_format_write_float(format, "duty_cycle", &duty_cycle, 1)) break;
+            if(!flipper_format_write_uint32(
+                   format, "data", app->captured_timings, app->captured_timings_size)) break;
+        } else {
+            uint8_t address[4] = {
+                (uint8_t)(app->captured_message.address),
+                (uint8_t)(app->captured_message.address >> 8),
+                (uint8_t)(app->captured_message.address >> 16),
+                (uint8_t)(app->captured_message.address >> 24)};
+            uint8_t command[4] = {
+                (uint8_t)(app->captured_message.command),
+                (uint8_t)(app->captured_message.command >> 8),
+                (uint8_t)(app->captured_message.command >> 16),
+                (uint8_t)(app->captured_message.command >> 24)};
+            if(!flipper_format_write_string_cstr(format, "type", "parsed")) break;
+            if(!flipper_format_write_string_cstr(
+                   format, "protocol", infrared_get_protocol_name(app->captured_message.protocol))) break;
+            if(!flipper_format_write_hex(format, "address", address, sizeof(address))) break;
+            if(!flipper_format_write_hex(format, "command", command, sizeof(command))) break;
+        }
+        ok = true;
+    } while(false);
+    if(opened) flipper_format_file_close(format);
+    flipper_format_free(format);
+    if(ok) {
+        free(app->captured_timings);
+        app->captured_timings = NULL;
+        app->captured_timings_size = 0;
+        app->captured = false;
+    }
+    return ok;
+}
+
+static void learn_start(RemoteMaster* app) {
+    free(app->captured_timings);
+    app->captured_timings = NULL;
+    app->captured_timings_size = 0;
+    app->captured = false;
+    app->worker = infrared_worker_alloc();
+    infrared_worker_rx_enable_signal_decoding(app->worker, true);
+    infrared_worker_rx_enable_blink_on_receiving(app->worker, true);
+    infrared_worker_rx_set_received_signal_callback(app->worker, infrared_received, app);
+    app->screen = ScreenLearn;
+    infrared_worker_rx_start(app->worker);
+    refresh_view(app);
+}
+
+static bool main_custom_event(void* context, uint32_t event) {
+    RemoteMaster* app = context;
+    if(event == EVENT_SIGNAL_CAPTURED && app->screen == ScreenLearn) {
+        learn_stop(app);
+        app->screen = ScreenCaptured;
+        refresh_view(app);
+        return true;
+    }
+    return false;
+}
 
 static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length) {
     uint32_t value = 0;
@@ -277,12 +394,34 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK SEND");
 }
 
+static void draw_learn(Canvas* canvas, bool captured) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, captured ? "SIGNAL CAPTURED" : "LEARN REMOTE");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    if(captured) {
+        canvas_draw_str(canvas, 8, 28, "Remote button received!");
+        canvas_draw_str(canvas, 8, 40, "Press OK to save it.");
+        canvas_draw_str(canvas, 8, 62, "BACK = CANCEL");
+    } else {
+        canvas_draw_str(canvas, 8, 27, "Point your remote at");
+        canvas_draw_str(canvas, 8, 38, "the Flipper IR window");
+        canvas_draw_str(canvas, 8, 49, "and press ONE button.");
+        canvas_draw_str(canvas, 8, 62, "BACK = CANCEL");
+    }
+}
+
 static void main_draw(Canvas* canvas, void* model_ptr) {
     RemoteViewModel* model = model_ptr;
     RemoteMaster* app = model->app;
     if(!app) return;
     if(app->screen == ScreenHome) draw_home(canvas, app);
-    else draw_signals(canvas, app);
+    else if(app->screen == ScreenSignals) draw_signals(canvas, app);
+    else draw_learn(canvas, app->screen == ScreenCaptured);
 }
 
 static void show_home(RemoteMaster* app) {
@@ -294,6 +433,21 @@ static void show_home(RemoteMaster* app) {
 static bool main_input(InputEvent* event, void* context) {
     RemoteMaster* app = context;
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
+
+    if(app->screen == ScreenLearn) return false;
+    if(app->screen == ScreenCaptured) {
+        if(event->key == InputKeyOk) {
+            if(save_captured_signal(app))
+                show_message(app, "SAVED", "Saved as\\nRemoteMaster_Learned.ir");
+            else
+                show_message(app, "SAVE FAILED", "Could not save the\\nlearned IR command.");
+            app->screen = ScreenHome;
+            app->selected_item = 0;
+            refresh_view(app);
+            return true;
+        }
+        return false;
+    }
 
     if(app->screen == ScreenHome) {
         switch(event->key) {
@@ -331,7 +485,7 @@ static bool main_input(InputEvent* event, void* context) {
                 }
                 refresh_view(app);
             } else if(app->selected_item == 1) {
-                show_message(app, "COMING SOON", "In-app learning and\\ndevice profiles are\\nnot built yet.");
+                learn_start(app);
             } else if(app->selected_item == 2) {
                 show_message(app, "COMING SOON", "Macro Studio is not\\nbuilt yet.");
             } else {
@@ -377,6 +531,19 @@ static bool main_input(InputEvent* event, void* context) {
 
 static bool app_navigation(void* context) {
     RemoteMaster* app = context;
+    if(app->screen == ScreenLearn) {
+        learn_stop(app);
+        app->screen = ScreenHome;
+        refresh_view(app);
+        return true;
+    }
+    if(app->screen == ScreenCaptured) {
+        free(app->captured_timings);
+        app->captured_timings = NULL;
+        app->captured = false;
+        show_home(app);
+        return true;
+    }
     if(app->screen == ScreenSignals) {
         clear_signal_names(app);
         show_home(app);
@@ -397,6 +564,7 @@ static RemoteMaster* app_alloc(void) {
     app->dispatcher = view_dispatcher_alloc();
     view_dispatcher_set_event_callback_context(app->dispatcher, app);
     view_dispatcher_set_navigation_event_callback(app->dispatcher, app_navigation);
+    view_dispatcher_set_custom_event_callback(app->dispatcher, main_custom_event);
     app->view = view_alloc();
     view_set_context(app->view, app);
     view_set_draw_callback(app->view, main_draw);
@@ -408,6 +576,8 @@ static RemoteMaster* app_alloc(void) {
 }
 
 static void app_free(RemoteMaster* app) {
+    learn_stop(app);
+    free(app->captured_timings);
     clear_signal_names(app);
     view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
     view_free(app->view);
