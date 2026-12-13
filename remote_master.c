@@ -1067,6 +1067,13 @@ static bool position_is_clear(RemoteMaster* app, size_t moving, uint8_t x, uint1
     return true;
 }
 
+static bool layout_positions_clear(RemoteMaster* app) {
+    for(size_t i = 0; i < app->signal_count; i++) {
+        if(!position_is_clear(app, i, app->button_x[i], app->button_y[i])) return false;
+    }
+    return true;
+}
+
 static size_t find_spatial_neighbor(RemoteMaster* app, size_t current, InputKey key) {
     if(current >= app->signal_count) return SIZE_MAX;
     int cx = app->button_x[current] + 15;
@@ -1147,12 +1154,16 @@ static bool main_input(InputEvent* event, void* context) {
         else if(event->key == InputKeyDown && next_y < 30000) next_y = (uint16_t)(next_y + 4);
         else if(event->key == InputKeyLeft && next_x > 16) next_x -= 4;
         else if(event->key == InputKeyRight && next_x < 54) next_x += 4;
-        if((next_x != app->button_x[i] || next_y != app->button_y[i]) &&
-           position_is_clear(app, i, next_x, next_y)) {
+        if(next_x != app->button_x[i] || next_y != app->button_y[i]) {
             app->button_x[i] = next_x;
             app->button_y[i] = next_y;
         }
         else if(event->key == InputKeyOk) {
+            if(!layout_positions_clear(app)) {
+                show_message(app, "BUTTONS OVERLAP", "Move keys apart before saving.");
+                refresh_view(app);
+                return true;
+            }
             if(save_dpad_layout(app)) { app->screen = ScreenSignals; app->selected_item = i; keep_selected_visible(app); }
             else { app->screen = ScreenManage; show_message(app, "SAVE FAILED", "Layout was not saved."); }
             refresh_view(app); return true;
