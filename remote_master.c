@@ -927,7 +927,7 @@ static void draw_confirm_delete_remote(Canvas* canvas, RemoteMaster* app) {
     char label[22];
     strlcpy(label, name, sizeof(label));
     size_t len = strlen(label);
-    if(len > 3 && strcmp(label + len - 3, ".ir") == 0) label[len - 3] = '\\0';
+    if(len > 3 && strcmp(label + len - 3, ".ir") == 0) label[len - 3] = '\0';
     canvas_draw_str_aligned(canvas, 64, 28, AlignCenter, AlignCenter, label);
     canvas_draw_str_aligned(canvas, 64, 42, AlignCenter, AlignCenter, "This cannot be undone.");
     canvas_draw_str_aligned(canvas, 64, 61, AlignCenter, AlignCenter, "OK DELETE   BACK CANCEL");
