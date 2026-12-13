@@ -210,18 +210,18 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
 
     const char* labels[4] = {"IR LIBRARY", "DEVICES", "MACROS", "SETUP"};
     const int xs[4] = {4, 66, 4, 66};
-    const int ys[4] = {28, 28, 46, 46};
+    const int ys[4] = {26, 26, 43, 43};
     for(uint8_t i = 0; i < 4; i++) {
         if(app->selected_item == i) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rbox(canvas, xs[i], ys[i], 58, 14, 2);
+            canvas_draw_rbox(canvas, xs[i], ys[i], 58, 13, 2);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_rframe(canvas, xs[i], ys[i], 58, 14, 2);
+            canvas_draw_rframe(canvas, xs[i], ys[i], 58, 13, 2);
         }
         canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, xs[i] + 29, ys[i] + 9, AlignCenter, AlignCenter, labels[i]);
+        canvas_draw_str_aligned(canvas, xs[i] + 29, ys[i] + 8, AlignCenter, AlignCenter, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK OPEN");
@@ -245,7 +245,7 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
 
     size_t first = page * SIGNALS_PER_PAGE;
     const int xs[4] = {4, 66, 4, 66};
-    const int ys[4] = {18, 18, 40, 40};
+    const int ys[4] = {18, 18, 38, 38};
     for(size_t cell = 0; cell < SIGNALS_PER_PAGE; cell++) {
         size_t index = first + cell;
         if(index >= app->signal_count) break;
