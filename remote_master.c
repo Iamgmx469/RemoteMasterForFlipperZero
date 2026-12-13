@@ -6,6 +6,9 @@
 #include <gui/gui.h>
 #include <gui/view.h>
 #include <gui/view_dispatcher.h>
+#include <gui/modules/text_input.h>
+#include <notification/notification.h>
+#include <notification/notification_messages.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
 #include <flipper_format/flipper_format.h>
@@ -15,11 +18,13 @@
 
 #define IR_DIR EXT_PATH("infrared")
 #define VIEW_MAIN 0
+#define VIEW_TEXT_INPUT 1
 #define MAX_SIGNALS 2048
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
 typedef enum { ScreenHome, ScreenSignals, ScreenLearn, ScreenCaptured } RemoteScreen;
+typedef enum { TextStageDevice, TextStageButton } TextStage;
 
 typedef struct {
     bool is_raw;
@@ -41,6 +46,13 @@ struct RemoteMaster {
     Storage* storage;
     ViewDispatcher* dispatcher;
     View* view;
+    TextInput* text_input;
+    NotificationApp* notification;
+    TextStage text_stage;
+    char device_name[32];
+    char button_name[32];
+    char device_path[128];
+    bool remote_file_created;
     FuriString* selected_file;
     FuriString** signal_names;
     size_t signal_count;
@@ -103,18 +115,20 @@ static bool save_captured_signal(RemoteMaster* app) {
     bool opened = false;
     bool ok = false;
     do {
-        opened = flipper_format_file_open_always(format, LEARNED_IR_PATH);
+        opened = app->remote_file_created ?
+            flipper_format_file_open_append(format, app->device_path) :
+            flipper_format_file_open_always(format, app->device_path);
         if(!opened) break;
-        if(!flipper_format_write_header_cstr(format, "IR signals", 1)) break;
-        if(!flipper_format_write_string_cstr(format, "name", "Learned")) break;
+        if(!app->remote_file_created &&
+           !flipper_format_write_header_cstr(format, "IR signals", 1)) break;
+        if(!flipper_format_write_string_cstr(format, "name", app->button_name)) break;
         if(app->captured_raw) {
             uint32_t frequency = INFRARED_COMMON_CARRIER_FREQUENCY;
             float duty_cycle = INFRARED_COMMON_DUTY_CYCLE;
             if(!flipper_format_write_string_cstr(format, "type", "raw")) break;
             if(!flipper_format_write_uint32(format, "frequency", &frequency, 1)) break;
             if(!flipper_format_write_float(format, "duty_cycle", &duty_cycle, 1)) break;
-            if(!flipper_format_write_uint32(
-                   format, "data", app->captured_timings, app->captured_timings_size)) break;
+            if(!flipper_format_write_uint32(format, "data", app->captured_timings, app->captured_timings_size)) break;
         } else {
             uint8_t address[4] = {
                 (uint8_t)(app->captured_message.address),
@@ -127,8 +141,7 @@ static bool save_captured_signal(RemoteMaster* app) {
                 (uint8_t)(app->captured_message.command >> 16),
                 (uint8_t)(app->captured_message.command >> 24)};
             if(!flipper_format_write_string_cstr(format, "type", "parsed")) break;
-            if(!flipper_format_write_string_cstr(
-                   format, "protocol", infrared_get_protocol_name(app->captured_message.protocol))) break;
+            if(!flipper_format_write_string_cstr(format, "protocol", infrared_get_protocol_name(app->captured_message.protocol))) break;
             if(!flipper_format_write_hex(format, "address", address, sizeof(address))) break;
             if(!flipper_format_write_hex(format, "command", command, sizeof(command))) break;
         }
@@ -137,12 +150,69 @@ static bool save_captured_signal(RemoteMaster* app) {
     if(opened) flipper_format_file_close(format);
     flipper_format_free(format);
     if(ok) {
+        app->remote_file_created = true;
         free(app->captured_timings);
         app->captured_timings = NULL;
         app->captured_timings_size = 0;
         app->captured = false;
     }
     return ok;
+}
+
+static void text_input_result(void* context) {
+    RemoteMaster* app = context;
+    if(app->text_stage == TextStageDevice) {
+        size_t out = 0;
+        for(size_t i = 0; app->device_name[i] && out < sizeof(app->device_path) - 8; i++) {
+            char ch = app->device_name[i];
+            if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+               (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') {
+                app->device_path[out++] = ch;
+            } else if(ch == ' ' && out > 0 && app->device_path[out - 1] != '_') {
+                app->device_path[out++] = '_';
+            }
+        }
+        while(out > 0 && app->device_path[out - 1] == '_') out--;
+        if(out == 0) {
+            memcpy(app->device_path, "Remote", 6);
+            out = 6;
+        }
+        memcpy(app->device_path + out, ".ir", 4);
+        char full_path[128];
+        snprintf(full_path, sizeof(full_path), "%s/%s", IR_DIR, app->device_path);
+        strlcpy(app->device_path, full_path, sizeof(app->device_path));
+        app->remote_file_created = false;
+        learn_start(app);
+    } else {
+        if(save_captured_signal(app)) {
+            learn_start(app);
+        } else {
+            show_message(app, "SAVE FAILED", "Could not save this\\nremote button.");
+            app->screen = ScreenHome;
+            view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+            refresh_view(app);
+        }
+    }
+}
+
+static void request_button_name(RemoteMaster* app) {
+    app->text_stage = TextStageButton;
+    strlcpy(app->button_name, "Power", sizeof(app->button_name));
+    text_input_reset(app->text_input);
+    text_input_set_header_text(app->text_input, "Name this button");
+    text_input_set_result_callback(app->text_input, text_input_result, app,
+                                   app->button_name, sizeof(app->button_name), true);
+    view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
+}
+
+static void request_device_name(RemoteMaster* app) {
+    app->text_stage = TextStageDevice;
+    strlcpy(app->device_name, "My Remote", sizeof(app->device_name));
+    text_input_reset(app->text_input);
+    text_input_set_header_text(app->text_input, "Name this remote");
+    text_input_set_result_callback(app->text_input, text_input_result, app,
+                                   app->device_name, sizeof(app->device_name), true);
+    view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
 }
 
 static void learn_start(RemoteMaster* app) {
@@ -560,14 +630,14 @@ static RemoteMaster* app_alloc(void) {
     memset(app, 0, sizeof(RemoteMaster));
     app->gui = furi_record_open(RECORD_GUI);
     app->dialogs = furi_record_open(RECORD_DIALOGS);
-    app->storage = furi_record_open(RECORD_STORAGE);
+    app->storage = furi_record_open(RECORD_STORAGE);\n    app->notification = furi_record_open(RECORD_NOTIFICATION);
     app->selected_file = furi_string_alloc();
 
     app->dispatcher = view_dispatcher_alloc();
     view_dispatcher_set_event_callback_context(app->dispatcher, app);
     view_dispatcher_set_navigation_event_callback(app->dispatcher, app_navigation);
     view_dispatcher_set_custom_event_callback(app->dispatcher, main_custom_event);
-    app->view = view_alloc();
+    app->view = view_alloc();\n    app->text_input = text_input_alloc();\n    view_dispatcher_add_view(app->dispatcher, VIEW_TEXT_INPUT, text_input_get_view(app->text_input));
     view_set_context(app->view, app);
     view_set_draw_callback(app->view, main_draw);
     view_set_input_callback(app->view, main_input);
@@ -581,11 +651,11 @@ static void app_free(RemoteMaster* app) {
     learn_stop(app);
     free(app->captured_timings);
     clear_signal_names(app);
-    view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
+    view_dispatcher_remove_view(app->dispatcher, VIEW_TEXT_INPUT);\n    text_input_free(app->text_input);\n    view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
     view_free(app->view);
     view_dispatcher_free(app->dispatcher);
     furi_string_free(app->selected_file);
-    furi_record_close(RECORD_STORAGE);
+    furi_record_close(RECORD_NOTIFICATION);\n    furi_record_close(RECORD_STORAGE);
     furi_record_close(RECORD_DIALOGS);
     furi_record_close(RECORD_GUI);
     free(app);
