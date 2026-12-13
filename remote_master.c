@@ -53,6 +53,7 @@ struct RemoteMaster {
     char button_name[32];
     char device_path[128];
     bool remote_file_created;
+    size_t buttons_saved;
     FuriString* selected_file;
     FuriString** signal_names;
     size_t signal_count;
@@ -153,6 +154,7 @@ static bool save_captured_signal(RemoteMaster* app) {
     flipper_format_free(format);
     if(ok) {
         app->remote_file_created = true;
+        app->buttons_saved++;
         free(app->captured_timings);
         app->captured_timings = NULL;
         app->captured_timings_size = 0;
@@ -184,6 +186,7 @@ static void text_input_result(void* context) {
         snprintf(full_path, sizeof(full_path), "%s/%.31s", IR_DIR, app->device_path);
         strlcpy(app->device_path, full_path, sizeof(app->device_path));
         app->remote_file_created = false;
+        app->buttons_saved = 0;
         learn_start(app);
     } else {
         if(save_captured_signal(app)) {
@@ -469,7 +472,8 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK SEND");
 }
 
-static void draw_learn(Canvas* canvas, bool captured) {
+static void draw_learn(Canvas* canvas, RemoteMaster* app) {
+    bool captured = app->screen == ScreenCaptured;
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, 0, 0, 128, 14);
@@ -478,15 +482,17 @@ static void draw_learn(Canvas* canvas, bool captured) {
     canvas_draw_str(canvas, 5, 10, captured ? "SIGNAL CAPTURED" : "LEARN REMOTE");
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
+    char count_label[28];
+    snprintf(count_label, sizeof(count_label), "Saved buttons: %u", (unsigned)app->buttons_saved);
+    canvas_draw_str(canvas, 8, 25, count_label);
     if(captured) {
-        canvas_draw_str(canvas, 8, 28, "Remote button received!");
-        canvas_draw_str(canvas, 8, 40, "Press OK to save it.");
-        canvas_draw_str(canvas, 8, 62, "BACK = CANCEL");
+        canvas_draw_str(canvas, 8, 38, "Button received!");
+        canvas_draw_str(canvas, 8, 49, "OK = name and save");
+        canvas_draw_str(canvas, 8, 62, "BACK = FINISH");
     } else {
-        canvas_draw_str(canvas, 8, 27, "Point your remote at");
-        canvas_draw_str(canvas, 8, 38, "the Flipper IR window");
-        canvas_draw_str(canvas, 8, 49, "and press ONE button.");
-        canvas_draw_str(canvas, 8, 62, "BACK = CANCEL");
+        canvas_draw_str(canvas, 8, 36, "Point original remote");
+        canvas_draw_str(canvas, 8, 47, "at Flipper IR window");
+        canvas_draw_str(canvas, 8, 58, "Press one button");
     }
 }
 
@@ -496,7 +502,7 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     if(!app) return;
     if(app->screen == ScreenHome) draw_home(canvas, app);
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
-    else draw_learn(canvas, app->screen == ScreenCaptured);
+    else draw_learn(canvas, app);
 }
 
 static void show_home(RemoteMaster* app) {
