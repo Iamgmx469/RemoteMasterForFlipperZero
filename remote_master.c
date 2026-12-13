@@ -809,10 +809,12 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
 
     bool selected = index == app->selected_item;
     canvas_set_color(canvas, ColorBlack);
-    if(selected) canvas_draw_rbox(canvas, x, y, 30, 10, 2);
-    else canvas_draw_rframe(canvas, x, y, 30, 10, 2);
-
-    if(selected) canvas_set_color(canvas, ColorWhite);
+    // Keep unselected keys clean: text only, no boxes or borders.
+    // The active key remains inverted so the current selection is obvious.
+    if(selected) {
+        canvas_draw_rbox(canvas, x, y, 30, 10, 2);
+        canvas_set_color(canvas, ColorWhite);
+    }
     const char* name = furi_string_get_cstr(app->signal_names[index]);
     char label[18];
     size_t len = strlen(name);
@@ -827,12 +829,8 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
 
-    // Fixed remote casing fills the physical 128x64 display. Only its keys
-    // scroll, so the frame and navigation remain stable while browsing.
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_rbox(canvas, 9, 2, 110, 61, 5);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_rbox(canvas, 13, 5, 102, 55, 4);
+    // Clean remote face: preserve the button positions and D-pad, but remove
+    // the decorative casing and panel borders that crowded the labels.
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str(canvas, 17, 11, "REMOTE MASTER");
@@ -866,35 +864,12 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
 
     // Fixed five-way D-pad. Enter D-pad mode by pressing Right from
     // the right-hand command column; Back returns to the command bank.
+    // Borderless D-pad: keep the five-way directional layout readable.
     canvas_set_color(canvas, ColorBlack);
-    if(app->dpad_focus) {
-        canvas_draw_rbox(canvas, 96, 18, 10, 9, 2);
-        canvas_set_color(canvas, ColorWhite);
-    } else canvas_draw_rframe(canvas, 96, 18, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 101, 25, AlignCenter, AlignCenter, "^");
-    canvas_set_color(canvas, ColorBlack);
-    if(app->dpad_focus) {
-        canvas_draw_rbox(canvas, 87, 28, 10, 9, 2);
-        canvas_set_color(canvas, ColorWhite);
-    } else canvas_draw_rframe(canvas, 87, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 92, 35, AlignCenter, AlignCenter, "<");
-    canvas_set_color(canvas, ColorBlack);
-    if(app->dpad_focus) {
-        canvas_draw_rbox(canvas, 97, 28, 10, 9, 2);
-        canvas_set_color(canvas, ColorWhite);
-    } else canvas_draw_rframe(canvas, 97, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 102, 35, AlignCenter, AlignCenter, "OK");
-    canvas_set_color(canvas, ColorBlack);
-    if(app->dpad_focus) {
-        canvas_draw_rbox(canvas, 107, 28, 10, 9, 2);
-        canvas_set_color(canvas, ColorWhite);
-    } else canvas_draw_rframe(canvas, 107, 28, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 112, 35, AlignCenter, AlignCenter, ">");
-    canvas_set_color(canvas, ColorBlack);
-    if(app->dpad_focus) {
-        canvas_draw_rbox(canvas, 96, 38, 10, 9, 2);
-        canvas_set_color(canvas, ColorWhite);
-    } else canvas_draw_rframe(canvas, 96, 38, 10, 9, 2);
     canvas_draw_str_aligned(canvas, 101, 45, AlignCenter, AlignCenter, "v");
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 86, 55, app->dpad_focus ? "BACK EXIT" : "RIGHT D-PAD");
