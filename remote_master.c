@@ -554,7 +554,7 @@ static bool main_input(InputEvent* event, void* context) {
                 }
                 refresh_view(app);
             } else if(app->selected_item == 1) {
-                learn_start(app);
+                request_device_name(app);
             } else if(app->selected_item == 2) {
                 show_message(app, "COMING SOON", "Macro Studio is not\\nbuilt yet.");
             } else {
@@ -630,14 +630,17 @@ static RemoteMaster* app_alloc(void) {
     memset(app, 0, sizeof(RemoteMaster));
     app->gui = furi_record_open(RECORD_GUI);
     app->dialogs = furi_record_open(RECORD_DIALOGS);
-    app->storage = furi_record_open(RECORD_STORAGE);\n    app->notification = furi_record_open(RECORD_NOTIFICATION);
+    app->storage = furi_record_open(RECORD_STORAGE);
+    app->notification = furi_record_open(RECORD_NOTIFICATION);
     app->selected_file = furi_string_alloc();
 
     app->dispatcher = view_dispatcher_alloc();
     view_dispatcher_set_event_callback_context(app->dispatcher, app);
     view_dispatcher_set_navigation_event_callback(app->dispatcher, app_navigation);
     view_dispatcher_set_custom_event_callback(app->dispatcher, main_custom_event);
-    app->view = view_alloc();\n    app->text_input = text_input_alloc();\n    view_dispatcher_add_view(app->dispatcher, VIEW_TEXT_INPUT, text_input_get_view(app->text_input));
+    app->view = view_alloc();
+    app->text_input = text_input_alloc();
+    view_dispatcher_add_view(app->dispatcher, VIEW_TEXT_INPUT, text_input_get_view(app->text_input));
     view_set_context(app->view, app);
     view_set_draw_callback(app->view, main_draw);
     view_set_input_callback(app->view, main_input);
@@ -651,11 +654,14 @@ static void app_free(RemoteMaster* app) {
     learn_stop(app);
     free(app->captured_timings);
     clear_signal_names(app);
-    view_dispatcher_remove_view(app->dispatcher, VIEW_TEXT_INPUT);\n    text_input_free(app->text_input);\n    view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
+    view_dispatcher_remove_view(app->dispatcher, VIEW_TEXT_INPUT);
+    text_input_free(app->text_input);
+    view_dispatcher_remove_view(app->dispatcher, VIEW_MAIN);
     view_free(app->view);
     view_dispatcher_free(app->dispatcher);
     furi_string_free(app->selected_file);
-    furi_record_close(RECORD_NOTIFICATION);\n    furi_record_close(RECORD_STORAGE);
+    furi_record_close(RECORD_NOTIFICATION);
+    furi_record_close(RECORD_STORAGE);
     furi_record_close(RECORD_DIALOGS);
     furi_record_close(RECORD_GUI);
     free(app);
