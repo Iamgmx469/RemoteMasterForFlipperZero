@@ -63,6 +63,8 @@ struct RemoteMaster {
     size_t manage_selected;
     size_t layout_scroll;
     uint32_t dpad_slots[5];
+    uint8_t button_x[MAX_SIGNALS];
+    uint8_t button_y[MAX_SIGNALS];
     size_t dpad_selected;
     size_t move_source;
     size_t move_target;
@@ -449,36 +451,51 @@ static bool dpad_layout_path(RemoteMaster* app, char* path, size_t size) {
     return written > 0 && (size_t)written < size;
 }
 
+static void reset_button_positions(RemoteMaster* app) {
+    for(size_t i = 0; i < app->signal_count && i < MAX_SIGNALS; i++) {
+        app->button_x[i] = (i % 2) ? 52 : 17;
+        app->button_y[i] = (uint8_t)(14 + (i / 2) * 12);
+    }
+}
+
 static void load_dpad_layout(RemoteMaster* app) {
     for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = UINT32_MAX;
+    reset_button_positions(app);
     char path[160];
     if(!dpad_layout_path(app, path, sizeof(path))) return;
     FlipperFormat* format = flipper_format_file_alloc(app->storage);
     uint32_t slots[5] = {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    uint32_t positions[MAX_SIGNALS * 2];
+    bool have_positions = false;
     if(flipper_format_file_open_existing(format, path)) {
         if(flipper_format_read_uint32(format, "dpad", slots, 5)) {
-            for(size_t i = 0; i < 5; i++)
-                app->dpad_slots[i] = slots[i] < app->signal_count ? slots[i] : UINT32_MAX;
+            for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = slots[i] < app->signal_count ? slots[i] : UINT32_MAX;
         }
+        if(app->signal_count && app->signal_count <= MAX_SIGNALS && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;
         flipper_format_file_close(format);
     }
     flipper_format_free(format);
+    if(have_positions) for(size_t i = 0; i < app->signal_count; i++) {
+        uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
+        if(x >= 16 && x <= 84 && y >= 14 && y <= 250) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint8_t)y; }
+    }
 }
 
 static bool save_dpad_layout(RemoteMaster* app) {
     char path[160];
-    if(!dpad_layout_path(app, path, sizeof(path))) return false;
+    if(!dpad_layout_path(app, path, sizeof(path)) || app->signal_count > MAX_SIGNALS) return false;
     FlipperFormat* format = flipper_format_file_alloc(app->storage);
     bool ok = flipper_format_file_open_always(format, path);
+    uint32_t positions[MAX_SIGNALS * 2];
+    for(size_t i = 0; i < app->signal_count; i++) { positions[i * 2] = app->button_x[i]; positions[i * 2 + 1] = app->button_y[i]; }
     if(ok) {
-        ok = flipper_format_write_header_cstr(format, "Remote Master Layout", 1) &&
-             flipper_format_write_uint32(format, "dpad", app->dpad_slots, 5);
+        ok = flipper_format_write_header_cstr(format, "Remote Master Layout", 1) && flipper_format_write_uint32(format, "dpad", app->dpad_slots, 5);
+        if(ok && app->signal_count) ok = flipper_format_write_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2));
         flipper_format_file_close(format);
     }
     flipper_format_free(format);
     return ok;
 }
-
 static void clear_signal_names(RemoteMaster* app) {
     if(app->signal_names) {
         for(size_t i = 0; i < app->signal_count; i++) furi_string_free(app->signal_names[i]);
@@ -833,10 +850,8 @@ static void keep_selected_visible(RemoteMaster* app) {
 }
 
 static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) {
-    size_t row = index / 2;
-    size_t col = index % 2;
-    int x = 17 + (int)col * 35;
-    int y = 14 + (int)row * 12 - (int)app->layout_scroll;
+    int x = app->button_x[index];
+    int y = (int)app->button_y[index] - (int)app->layout_scroll;
     if(y + 10 < 13 || y > 59) return;
 
     bool selected = index == app->selected_item;
