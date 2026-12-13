@@ -71,6 +71,8 @@ typedef struct {
 } RemoteViewModel;
 
 static void refresh_view(RemoteMaster* app);
+static void learn_start(RemoteMaster* app);
+static void show_message(RemoteMaster* app, const char* title, const char* body);
 
 #define EVENT_SIGNAL_CAPTURED 1
 #define LEARNED_IR_PATH EXT_PATH("infrared/RemoteMaster_Learned.ir")
