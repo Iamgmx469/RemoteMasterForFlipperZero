@@ -1437,7 +1437,11 @@ static bool main_input(InputEvent* event, void* context) {
                 app->selected_item = next;
                 keep_selected_visible(app);
             } else if(event->key == InputKeyRight) {
-                app->dpad_focus = true;
+                bool any_dpad_assigned = false;
+                for(size_t slot = 0; slot < 5; slot++) {
+                    if(app->dpad_slots[slot] < app->signal_count) any_dpad_assigned = true;
+                }
+                if(any_dpad_assigned) app->dpad_focus = true;
             }
             refresh_view(app);
             return true;
