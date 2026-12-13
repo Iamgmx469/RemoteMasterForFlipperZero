@@ -461,7 +461,7 @@ static bool dpad_layout_path(RemoteMaster* app, char* path, size_t size) {
 static void reset_button_positions(RemoteMaster* app) {
     for(size_t i = 0; i < app->signal_count && i < MAX_SIGNALS; i++) {
         app->button_x[i] = (i % 2) ? 66 : 4;
-        app->button_y[i] = (uint16_t)(14 + (i / 2) * 14);
+        app->button_y[i] = (uint16_t)(17 + (i / 2) * 14);
     }
 }
 
@@ -489,7 +489,17 @@ static void load_dpad_layout(RemoteMaster* app) {
         uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
         if(x >= 4 && x <= 68 && y >= 17 && y <= 30000) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
     }
+    bool legacy_layout = have_positions && app->signal_count > 0;
+    for(size_t i = 0; i < app->signal_count && legacy_layout; i++) {
+        uint32_t old_x = (i % 2) ? 52 : 17;
+        uint32_t old_y = 14 + (i / 2) * 14;
+        if(positions[i * 2] != old_x || positions[i * 2 + 1] != old_y) legacy_layout = false;
+    }
     free(positions);
+    if(legacy_layout) {
+        reset_button_positions(app);
+        save_dpad_layout(app);
+    }
 }
 
 static bool save_dpad_layout(RemoteMaster* app) {
@@ -1052,7 +1062,7 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
         if(app->button_y[i] > max_y) max_y = app->button_y[i];
     size_t span_y = max_y > 14 ? max_y - 14 : 1;
     for(size_t i = 0; i < app->signal_count; i++) {
-        int px = 15 + ((int)app->button_x[i] - 16) * 66 / 38;
+        int px = 15 + ((int)app->button_x[i] - 4) * 66 / 64;
         int py = 30 + (int)(((size_t)(app->button_y[i] - 14) * 20) / span_y);
         if(i == app->move_source) canvas_draw_rbox(canvas, px, py, 5, 3, 1);
         else canvas_draw_rframe(canvas, px, py, 5, 3, 1);
