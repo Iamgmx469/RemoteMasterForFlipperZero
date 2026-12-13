@@ -23,7 +23,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove, ScreenDpadAssign, ScreenDpadChoose } RemoteScreen;
 typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
@@ -62,6 +62,9 @@ struct RemoteMaster {
     size_t selected_item;
     size_t manage_selected;
     size_t layout_scroll;
+    uint32_t dpad_slots[5];
+    size_t dpad_selected;
+    bool dpad_focus;
     RemoteScreen screen;
     InfraredWorker* worker;
     bool captured;
@@ -80,6 +83,8 @@ static void refresh_view(RemoteMaster* app);
 static void show_home(RemoteMaster* app);
 static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name);
 static bool remove_signal_button(RemoteMaster* app, size_t index);
+static bool save_dpad_layout(RemoteMaster* app);
+static void load_dpad_layout(RemoteMaster* app);
 static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
 static bool scan_signal_names(RemoteMaster* app);
@@ -419,6 +424,42 @@ static void show_message(RemoteMaster* app, const char* title, const char* body)
     dialog_message_show(app->dialogs, message);
     dialog_message_free(message);
     refresh_view(app);
+}
+
+static bool dpad_layout_path(RemoteMaster* app, char* path, size_t size) {
+    const char* source = furi_string_get_cstr(app->selected_file);
+    int written = snprintf(path, size, "%s.layout", source);
+    return written > 0 && (size_t)written < size;
+}
+
+static void load_dpad_layout(RemoteMaster* app) {
+    for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = UINT32_MAX;
+    char path[160];
+    if(!dpad_layout_path(app, path, sizeof(path))) return;
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
+    uint32_t slots[5] = {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    if(flipper_format_file_open_existing(format, path)) {
+        if(flipper_format_read_uint32(format, "dpad", slots, 5)) {
+            for(size_t i = 0; i < 5; i++)
+                app->dpad_slots[i] = slots[i] < app->signal_count ? slots[i] : UINT32_MAX;
+        }
+        flipper_format_file_close(format);
+    }
+    flipper_format_free(format);
+}
+
+static bool save_dpad_layout(RemoteMaster* app) {
+    char path[160];
+    if(!dpad_layout_path(app, path, sizeof(path))) return false;
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
+    bool ok = flipper_format_file_open_always(format, path);
+    if(ok) {
+        ok = flipper_format_write_header_cstr(format, "Remote Master Layout", 1) &&
+             flipper_format_write_uint32(format, "dpad", app->dpad_slots, 5);
+        flipper_format_file_close(format);
+    }
+    flipper_format_free(format);
+    return ok;
 }
 
 static void clear_signal_names(RemoteMaster* app) {
