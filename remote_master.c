@@ -452,7 +452,7 @@ static bool dpad_layout_path(RemoteMaster* app, char* path, size_t size) {
 
 static void reset_button_positions(RemoteMaster* app) {
     for(size_t i = 0; i < app->signal_count && i < MAX_SIGNALS; i++) {
-        app->button_x[i] = (i % 2) ? 52 : 17;
+        app->button_x[i] = (i % 2) ? 66 : 4;
         app->button_y[i] = (uint16_t)(14 + (i / 2) * 14);
     }
 }
@@ -479,7 +479,7 @@ static void load_dpad_layout(RemoteMaster* app) {
     flipper_format_free(format);
     if(have_positions) for(size_t i = 0; i < app->signal_count; i++) {
         uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
-        if(x >= 16 && x <= 54 && y >= 14 && y <= 30000) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
+        if(x >= 4 && x <= 68 && y >= 17 && y <= 30000) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint16_t)y; }
     }
     free(positions);
 }
@@ -812,7 +812,7 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
     // Keep unselected keys clean: text only, no boxes or borders.
     // The active key remains inverted so the current selection is obvious.
     if(selected) {
-        canvas_draw_rbox(canvas, x, y, 30, 10, 2);
+        canvas_draw_rbox(canvas, x, y, 56, 11, 2);
         canvas_set_color(canvas, ColorWhite);
     }
     const char* name = furi_string_get_cstr(app->signal_names[index]);
@@ -822,57 +822,42 @@ static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) 
     memcpy(label, name, len);
     label[len] = '\0';
     canvas_set_font(canvas, FontSecondary);
-    while(canvas_string_width(canvas, label) > 26 && len > 1) label[--len] = '\0';
-    canvas_draw_str_aligned(canvas, x + 15, y + 7, AlignCenter, AlignCenter, label);
+    while(canvas_string_width(canvas, label) > 52 && len > 1) label[--len] = '\0';
+    canvas_draw_str_aligned(canvas, x + 28, y + 8, AlignCenter, AlignCenter, label);
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
-
-    // Clean remote face: preserve the button positions and D-pad, but remove
-    // the decorative casing and panel borders that crowded the labels.
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str(canvas, 17, 11, "REMOTE MASTER");
+    canvas_draw_str(canvas, 3, 9, "REMOTE");
+    canvas_draw_str_aligned(canvas, 124, 9, AlignRight, AlignBottom, "MASTER");
     char position[12];
     snprintf(position, sizeof(position), "%u/%u",
              (unsigned)(app->selected_item + 1), (unsigned)app->signal_count);
-    canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
+    canvas_draw_str_aligned(canvas, 64, 9, AlignCenter, AlignBottom, position);
 
-    // Two-column command bank scrolls independently of the fixed D-pad.
-    size_t visible_top = app->layout_scroll > 10 ? app->layout_scroll - 10 : 0;
-    size_t visible_bottom = app->layout_scroll + 60;
+    // Two wide columns use nearly the entire display; no fixed D-pad panel
+    // steals space from the user's learned button labels.
+    size_t visible_top = app->layout_scroll > 15 ? app->layout_scroll - 15 : 0;
+    size_t visible_bottom = app->layout_scroll + 64;
     for(size_t i = 0; i < app->signal_count; i++) {
         if(app->button_y[i] >= visible_top && app->button_y[i] <= visible_bottom)
             draw_remote_button(canvas, app, i);
     }
 
-    // Scroll range follows the lowest positioned key.
-    size_t max_y = 14;
+    size_t max_y = 17;
     for(size_t i = 0; i < app->signal_count; i++)
         if((size_t)app->button_y[i] > max_y) max_y = app->button_y[i];
-    size_t content_height = max_y + 10 - 14;
-    if(content_height > 43) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_line(canvas, 121, 15, 121, 58);
-        size_t thumb_h = (43 * 43) / content_height;
+    size_t content_height = max_y + 11 - 17;
+    if(content_height > 47) {
+        size_t thumb_h = (47 * 47) / content_height;
         if(thumb_h < 4) thumb_h = 4;
-        size_t max_scroll = content_height > 43 ? content_height - 43 : 0;
-        int thumb_y = 15 + (int)((app->layout_scroll * (43 - thumb_h)) / max_scroll);
-        canvas_draw_box(canvas, 119, thumb_y, 4, (int)thumb_h);
+        size_t max_scroll = content_height - 47;
+        int thumb_y = 14 + (int)((app->layout_scroll * (47 - thumb_h)) / max_scroll);
+        canvas_draw_line(canvas, 126, 14, 126, 62);
+        canvas_draw_box(canvas, 124, thumb_y, 4, (int)thumb_h);
     }
-
-    // Fixed five-way D-pad. Enter D-pad mode by pressing Right from
-    // the right-hand command column; Back returns to the command bank.
-    // Borderless D-pad: keep the five-way directional layout readable.
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str_aligned(canvas, 101, 25, AlignCenter, AlignCenter, "^");
-    canvas_draw_str_aligned(canvas, 92, 35, AlignCenter, AlignCenter, "<");
-    canvas_draw_str_aligned(canvas, 102, 35, AlignCenter, AlignCenter, "OK");
-    canvas_draw_str_aligned(canvas, 112, 35, AlignCenter, AlignCenter, ">");
-    canvas_draw_str_aligned(canvas, 101, 45, AlignCenter, AlignCenter, "v");
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 86, 55, app->dpad_focus ? "BACK EXIT" : "RIGHT D-PAD");
 }
 static void draw_dpad_assign(Canvas* canvas, RemoteMaster* app) {
     static const char* names[5] = {"UP", "LEFT", "OK / SELECT", "RIGHT", "DOWN"};
@@ -1127,8 +1112,8 @@ static bool main_input(InputEvent* event, void* context) {
         uint16_t next_y = app->button_y[i];
         if(event->key == InputKeyUp && next_y > 14) next_y = next_y >= 18 ? next_y - 4 : 14;
         else if(event->key == InputKeyDown && next_y < 30000) next_y = (uint16_t)(next_y + 4);
-        else if(event->key == InputKeyLeft && next_x > 16) next_x -= 4;
-        else if(event->key == InputKeyRight && next_x < 54) next_x += 4;
+        else if(event->key == InputKeyLeft && next_x > 4) next_x -= 4;
+        else if(event->key == InputKeyRight && next_x < 68) next_x += 4;
         if(next_x != app->button_x[i] || next_y != app->button_y[i]) {
             app->button_x[i] = next_x;
             app->button_y[i] = next_y;
@@ -1277,6 +1262,15 @@ static bool main_input(InputEvent* event, void* context) {
                         app->screen = ScreenSignals;
                         app->selected_item = 0;
                         app->layout_scroll = 0;
+                        // Start on POWER when present; otherwise retain the
+                        // first learned command as the sensible default.
+                        for(size_t i = 0; i < app->signal_count; i++) {
+                            if(strcasecmp(furi_string_get_cstr(app->signal_names[i]), "power") == 0) {
+                                app->selected_item = i;
+                                break;
+                            }
+                        }
+                        keep_selected_visible(app);
                     } else {
                         show_message(app, "EMPTY LIBRARY", "No readable buttons\\nwere found in this file.");
                     }
@@ -1358,8 +1352,8 @@ static bool app_navigation(void* context) {
             scan_signal_names(app);
             if(app->signal_count > previous_count && app->signal_count <= MAX_SIGNALS) {
                 size_t added = app->signal_count - 1;
-                app->button_x[added] = (added % 2) ? 52 : 17;
-                app->button_y[added] = (uint16_t)(14 + (added / 2) * 14);
+                app->button_x[added] = (added % 2) ? 66 : 4;
+                app->button_y[added] = (uint16_t)(17 + (added / 2) * 14);
                 save_dpad_layout(app);
             }
             if(app->signal_count) {
