@@ -4,6 +4,7 @@ App(
     apptype=FlipperAppType.EXTERNAL,
     entry_point="remote_master_app",
     stack_size=8 * 1024,
+    requires=["gui", "dialogs", "storage", "notification"],
     fap_category="Infrared",
     fap_version="0.2",
     fap_icon="remote_master.png",
