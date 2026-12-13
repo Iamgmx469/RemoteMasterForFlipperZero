@@ -849,6 +849,7 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     if(app->screen == ScreenHome) draw_home(canvas, app);
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
     else if(app->screen == ScreenManage) draw_manage(canvas, app);
+    else if(app->screen == ScreenConfirmRemove) draw_confirm_remove(canvas, app);
     else draw_learn(canvas, app);
 }
 
