@@ -1014,18 +1014,21 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_box(canvas, 0, 0, 128, 14);
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 10, "MOVE BUTTON");
+    canvas_draw_str(canvas, 5, 10, "POSITION BUTTON");
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
     char line[32];
-    snprintf(line, sizeof(line), "Moving: %.20s", furi_string_get_cstr(app->signal_names[app->move_source]));
+    snprintf(line, sizeof(line), "%.18s", furi_string_get_cstr(app->signal_names[app->move_source]));
     canvas_draw_str(canvas, 5, 24, line);
-    snprintf(line, sizeof(line), "To position: %u/%u", (unsigned)(app->move_target + 1), (unsigned)app->signal_count);
-    canvas_draw_str(canvas, 5, 35, line);
-    canvas_draw_str(canvas, 5, 46, furi_string_get_cstr(app->signal_names[app->move_target]));
-    canvas_draw_str(canvas, 4, 62, "D-PAD CHOOSE   OK MOVE");
+    canvas_draw_rframe(canvas, 12, 28, 104, 26, 3);
+    canvas_draw_rbox(canvas, app->button_x[app->move_source], 35, 30, 12, 2);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_str_aligned(canvas, app->button_x[app->move_source] + 15, 43, AlignCenter, AlignCenter, "KEY");
+    canvas_set_color(canvas, ColorBlack);
+    snprintf(line, sizeof(line), "X:%u Y:%u", app->button_x[app->move_source], app->button_y[app->move_source]);
+    canvas_draw_str(canvas, 5, 61, line);
+    canvas_draw_str_aligned(canvas, 123, 61, AlignRight, AlignBottom, "ARROWS MOVE  OK SAVE");
 }
-
 static void draw_confirm_remove(Canvas* canvas, RemoteMaster* app) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -1135,42 +1138,18 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenMoveButton) {
-        if(event->key == InputKeyBack) {
-            app->screen = ScreenManage;
-            refresh_view(app);
-            return true;
-        }
-        if(event->key == InputKeyUp) {
-            if(app->move_target >= 2) app->move_target -= 2;
-        } else if(event->key == InputKeyDown) {
-            if(app->move_target + 2 < app->signal_count) app->move_target += 2;
-            else if(app->move_target + 1 < app->signal_count) app->move_target++;
-        } else if(event->key == InputKeyLeft) {
-            if(app->move_target % 2 == 1) app->move_target--;
-        } else if(event->key == InputKeyRight) {
-            if(app->move_target % 2 == 0 && app->move_target + 1 < app->signal_count) app->move_target++;
-        } else if(event->key == InputKeyOk) {
-            size_t from = app->move_source;
-            size_t to = app->move_target;
-            if(reorder_signal_button(app, from, to)) {
-                for(size_t i = 0; i < 5; i++) {
-                    if(app->dpad_slots[i] == from) app->dpad_slots[i] = (uint32_t)to;
-                    else if(app->dpad_slots[i] == to) app->dpad_slots[i] = (uint32_t)from;
-                }
-                save_dpad_layout(app);
-                scan_signal_names(app);
-                app->selected_item = to;
-                keep_selected_visible(app);
-                app->screen = ScreenSignals;
-            } else {
-                app->screen = ScreenManage;
-                show_message(app, "MOVE FAILED", "Original remote kept safe.");
-            }
-            refresh_view(app);
-            return true;
-        } else return false;
-        refresh_view(app);
-        return true;
+        size_t i = app->move_source;
+        if(event->key == InputKeyBack) { app->screen = ScreenManage; refresh_view(app); return true; }
+        if(event->key == InputKeyUp && app->button_y[i] > 14) app->button_y[i] = app->button_y[i] >= 18 ? app->button_y[i] - 4 : 14;
+        else if(event->key == InputKeyDown && app->button_y[i] < 238) app->button_y[i] += 4;
+        else if(event->key == InputKeyLeft && app->button_x[i] > 16) app->button_x[i] -= 4;
+        else if(event->key == InputKeyRight && app->button_x[i] < 84) app->button_x[i] += 4;
+        else if(event->key == InputKeyOk) {
+            if(save_dpad_layout(app)) { app->screen = ScreenSignals; app->selected_item = i; keep_selected_visible(app); }
+            else { app->screen = ScreenManage; show_message(app, "SAVE FAILED", "Layout was not saved."); }
+            refresh_view(app); return true;
+        } else if(event->key != InputKeyUp && event->key != InputKeyDown && event->key != InputKeyLeft && event->key != InputKeyRight) return false;
+        refresh_view(app); return true;
     }
     if(app->screen == ScreenDpadAssign) {
         if(event->key == InputKeyUp) app->dpad_selected = (app->dpad_selected + 4) % 5;
