@@ -6,7 +6,7 @@ Remote Master is a native Flipper Zero infrared remote-control app with D-pad na
 
 - Custom dashboard and directional-pad navigation
 - Browse compatible `.ir` files under `/ext/infrared`
-- Browse saved commands in a two-column scrollable remote layout with a fixed five-way D-pad (Up, Down, Left, Right, OK) drawn into the remote artwork
+- Browse saved commands in a scrollable remote layout with individually saved button positions and a fixed five-way D-pad (Up, Down, Left, Right, OK) drawn into the remote artwork
 - Transmit supported decoded protocols and raw timing signals
 - Name a remote before learning it
 - Name each learned button and append multiple commands to the same `.ir` remote file
@@ -35,8 +35,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 - **OK:** open the selected section
 
 ### IR library
-- **Up / Down:** move through button rows
-- **Left / Right:** select between the two command columns
+- **Up / Down / Left / Right:** move between the nearest buttons in the corresponding on-screen direction
 - **Right** from the right-hand command column enters D-pad mode; **Back** exits it
 - In D-pad mode, Up, Down, Left, Right, and OK transmit the command assigned to that position
 - **OK:** transmit the selected command
@@ -49,7 +48,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 - **Add Button:** learn and append another command to the currently selected remote
 - **Remove Button:** confirm to remove the selected command from the current remote's `.ir` file; other remotes are not changed
 - **Assign D-pad:** choose Up, Left, OK/Select, Right, or Down, then select a learned command to bind to that position. Assignments are saved alongside the remote.
-- **Move Button:** choose a new position for the selected button. It swaps positions with the target button, preserving the learned signals and updating D-pad assignments.
+- **Move Button:** position the selected key with the D-pad arrows and save with OK. Each key keeps its own saved X/Y position, and the remote scrolls to reach lower keys.
 - **Back:** return to the remote's button grid
 
 ### Learn IR
@@ -58,9 +57,8 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 
 ## Planned work
 
-- Custom button ordering and freely placeable positions across the full remote face
-- Editable remote layouts and button placement
-- Reorder and delete saved buttons
+- Refine button placement and add blank-slot editing controls
+- Macro Studio with ordered commands and configurable delays
 - Macro Studio with ordered commands and configurable delays
 - Device management and settings screens
 
