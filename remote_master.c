@@ -470,7 +470,9 @@ static void load_dpad_layout(RemoteMaster* app) {
         if(flipper_format_read_uint32(format, "dpad", slots, 5)) {
             for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = slots[i] < app->signal_count ? slots[i] : UINT32_MAX;
         }
-        if(app->signal_count && app->signal_count <= MAX_SIGNALS) {\n            positions = malloc(sizeof(uint32_t) * app->signal_count * 2);\n            if(positions && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;\n        }
+        if(app->signal_count && app->signal_count <= MAX_SIGNALS) {
+            positions = malloc(sizeof(uint32_t) * app->signal_count * 2);
+            if(positions && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;\n        }
         flipper_format_file_close(format);
     }
     flipper_format_free(format);
@@ -839,7 +841,11 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
     // Two-column command bank scrolls independently of the fixed D-pad.
-    size_t visible_top = app->layout_scroll > 10 ? app->layout_scroll - 10 : 0;\n    size_t visible_bottom = app->layout_scroll + 60;\n    for(size_t i = 0; i < app->signal_count; i++) {\n        if(app->button_y[i] >= visible_top && app->button_y[i] <= visible_bottom)\n            draw_remote_button(canvas, app, i);\n    }
+    size_t visible_top = app->layout_scroll > 10 ? app->layout_scroll - 10 : 0;
+    size_t visible_bottom = app->layout_scroll + 60;
+    for(size_t i = 0; i < app->signal_count; i++) {
+        if(app->button_y[i] >= visible_top && app->button_y[i] <= visible_bottom)
+            draw_remote_button(canvas, app, i);\n    }
 
     // Scroll range follows the lowest positioned key.
     size_t max_y = 14;
@@ -966,9 +972,11 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
     snprintf(line, sizeof(line), "%.18s", furi_string_get_cstr(app->signal_names[app->move_source]));
     canvas_draw_str(canvas, 5, 24, line);
     canvas_draw_rframe(canvas, 12, 28, 104, 26, 3);
-    int preview_x = 18 + ((int)app->button_x[app->move_source] - 16) * 60 / 38;\n    int preview_y = 30 + ((int)app->button_y[app->move_source] % 20) * 0;\n    canvas_draw_rbox(canvas, preview_x, preview_y, 30, 12, 2);
+    int preview_x = 18 + ((int)app->button_x[app->move_source] - 16) * 60 / 38;
+    int preview_y = 30 + ((int)app->button_y[app->move_source] % 20) * 0;
+    canvas_draw_rbox(canvas, preview_x, preview_y, 30, 12, 2);
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_str_aligned(canvas, preview_x + 15, preview_y + 8, AlignCenter, AlignCenter, "KEY");
+    canvas_draw_str_aligned(canvas, preview_x + 15, 43, AlignCenter, AlignCenter, "KEY");
     canvas_set_color(canvas, ColorBlack);
     snprintf(line, sizeof(line), "X:%u Y:%u", app->button_x[app->move_source], app->button_y[app->move_source]);
     canvas_draw_str(canvas, 5, 61, line);
