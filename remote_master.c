@@ -23,7 +23,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove, ScreenDpadAssign, ScreenDpadChoose, ScreenMoveButton, ScreenRemotePicker } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove, ScreenConfirmDeleteRemote, ScreenDpadAssign, ScreenDpadChoose, ScreenMoveButton, ScreenRemotePicker } RemoteScreen;
 typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
@@ -899,7 +899,7 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     // Four clear rows at a time; the remaining actions are reached by scrolling.
     for(size_t row = 0; row < 4; row++) {
         size_t i = app->manage_scroll + row;
-        if(i >= 6) break;
+        if(i >= 7) break;
         int y = 15 + (int)row * 11;
         if(i == app->manage_selected) {
             canvas_set_color(canvas, ColorBlack);
@@ -912,6 +912,25 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "UP/DOWN   OK SELECT");
+}
+
+
+static void draw_confirm_delete_remote(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 64, 12, AlignCenter, AlignCenter, "DELETE REMOTE?");
+    canvas_set_font(canvas, FontSecondary);
+    const char* path = furi_string_get_cstr(app->selected_file);
+    const char* name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    char label[22];
+    strlcpy(label, name, sizeof(label));
+    size_t len = strlen(label);
+    if(len > 3 && strcmp(label + len - 3, ".ir") == 0) label[len - 3] = '\\0';
+    canvas_draw_str_aligned(canvas, 64, 28, AlignCenter, AlignCenter, label);
+    canvas_draw_str_aligned(canvas, 64, 42, AlignCenter, AlignCenter, "This cannot be undone.");
+    canvas_draw_str_aligned(canvas, 64, 61, AlignCenter, AlignCenter, "OK DELETE   BACK CANCEL");
 }
 
 static void keep_selected_visible(RemoteMaster* app) {
@@ -1131,6 +1150,7 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     else if(app->screen == ScreenHome) draw_home(canvas, app);
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
     else if(app->screen == ScreenManage) draw_manage(canvas, app);
+    else if(app->screen == ScreenConfirmDeleteRemote) draw_confirm_delete_remote(canvas, app);
     else if(app->screen == ScreenConfirmRemove) draw_confirm_remove(canvas, app);
     else if(app->screen == ScreenDpadAssign) draw_dpad_assign(canvas, app);
     else if(app->screen == ScreenDpadChoose) draw_dpad_choose(canvas, app);
@@ -1214,6 +1234,34 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenLearn) return false;
+    if(app->screen == ScreenConfirmDeleteRemote) {
+        if(event->key == InputKeyBack) {
+            app->screen = ScreenManage;
+            refresh_view(app);
+            return true;
+        }
+        if(event->key == InputKeyOk) {
+            char layout_path[160];
+            const char* original = furi_string_get_cstr(app->selected_file);
+            int written = snprintf(layout_path, sizeof(layout_path), "%s.layout", original);
+            FS_Error result = storage_common_remove(app->storage, original);
+            if(result == FSE_OK) {
+                if(written > 0 && (size_t)written < sizeof(layout_path))
+                    storage_common_remove(app->storage, layout_path);
+                clear_signal_names(app);
+                clear_remote_files(app);
+                scan_remote_files(app);
+                app->screen = ScreenRemotePicker;
+                show_message(app, "REMOTE DELETED", "Saved remote removed.");
+            } else {
+                app->screen = ScreenManage;
+                show_message(app, "DELETE FAILED", "Remote file was kept.");
+            }
+            refresh_view(app);
+            return true;
+        }
+        return true;
+    }
     if(app->screen == ScreenConfirmRemove) {
         if(event->key == InputKeyBack) {
             app->screen = ScreenManage;
@@ -1323,8 +1371,8 @@ static bool main_input(InputEvent* event, void* context) {
         return true;
     }
     if(app->screen == ScreenManage) {
-        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 5) % 6;
-        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 6;
+        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 6) % 7;
+        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 7;
         else if(event->key == InputKeyBack) { app->screen = ScreenSignals; refresh_view(app); return true; }
         else if(event->key == InputKeyOk) {
             if(app->manage_selected == 0) request_button_rename(app);
@@ -1341,10 +1389,13 @@ static bool main_input(InputEvent* event, void* context) {
                 app->screen = ScreenDpadAssign;
                 app->dpad_selected = 0;
                 refresh_view(app);
-            } else {
+            } else if(app->manage_selected == 5) {
                 app->screen = ScreenMoveButton;
                 app->move_source = app->selected_item;
                 app->move_target = app->selected_item;
+                refresh_view(app);
+            } else {
+                app->screen = ScreenConfirmDeleteRemote;
                 refresh_view(app);
             }
             return true;
