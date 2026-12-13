@@ -23,7 +23,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput, ScreenConfirmRemove } RemoteScreen;
 typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
@@ -79,6 +79,7 @@ typedef struct {
 static void refresh_view(RemoteMaster* app);
 static void show_home(RemoteMaster* app);
 static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name);
+static bool remove_signal_button(RemoteMaster* app, size_t index);
 static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
 static bool scan_signal_names(RemoteMaster* app);
@@ -575,6 +576,59 @@ static bool rename_signal_button(RemoteMaster* app, size_t index, const char* ne
     return true;
 }
 
+static bool remove_signal_button(RemoteMaster* app, size_t index) {
+    if(index >= app->signal_count) return false;
+    char original[128], temporary[128], backup[128];
+    strlcpy(original, furi_string_get_cstr(app->selected_file), sizeof(original));
+    if(snprintf(temporary, sizeof(temporary), "%s.tmp", original) >= (int)sizeof(temporary) ||
+       snprintf(backup, sizeof(backup), "%s.bak", original) >= (int)sizeof(backup)) return false;
+
+    storage_common_remove(app->storage, temporary);
+    storage_common_remove(app->storage, backup);
+    FlipperFormat* output = flipper_format_file_alloc(app->storage);
+    bool output_open = flipper_format_file_open_always(output, temporary);
+    bool ok = output_open && flipper_format_write_header_cstr(output, "IR signals", 1);
+    for(size_t i = 0; ok && i < app->signal_count; i++) {
+        if(i == index) continue;
+        ParsedSignal signal = {0};
+        if(!parse_signal(app, i, &signal)) {
+            free(signal.timings);
+            ok = false;
+            break;
+        }
+        ok = flipper_format_write_string_cstr(output, "name", furi_string_get_cstr(app->signal_names[i]));
+        if(ok && signal.is_raw) {
+            ok = flipper_format_write_string_cstr(output, "type", "raw") &&
+                 flipper_format_write_uint32(output, "frequency", &signal.frequency, 1) &&
+                 flipper_format_write_float(output, "duty_cycle", &signal.duty_cycle, 1) &&
+                 flipper_format_write_uint32(output, "data", signal.timings, (uint16_t)signal.timings_size);
+        } else if(ok) {
+            ok = flipper_format_write_string_cstr(output, "type", "parsed") &&
+                 flipper_format_write_string_cstr(output, "protocol", infrared_get_protocol_name(signal.protocol)) &&
+                 flipper_format_write_hex(output, "address", signal.address, 4) &&
+                 flipper_format_write_hex(output, "command", signal.command, 4);
+        }
+        free(signal.timings);
+    }
+    if(output_open) flipper_format_file_close(output);
+    flipper_format_free(output);
+    if(!ok) {
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+    if(storage_common_rename(app->storage, original, backup) != FSE_OK) {
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+    if(storage_common_rename(app->storage, temporary, original) != FSE_OK) {
+        storage_common_rename(app->storage, backup, original);
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+    storage_common_remove(app->storage, backup);
+    return true;
+}
+
 static bool transmit_signal(RemoteMaster* app, size_t index) {
     ParsedSignal* signal = malloc(sizeof(ParsedSignal));
     if(!signal) return false;
@@ -635,7 +689,7 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
-    const char* labels[3] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME"};
+    const char* labels[4] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME", "REMOVE BUTTON"};
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < 3; i++) {
         int y = 20 + (int)i * 14;
@@ -731,6 +785,22 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
         canvas_draw_box(canvas, 109, thumb_y, 4, (int)thumb_h);
     }
 }
+static void draw_confirm_remove(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, "REMOVE BUTTON?");
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    const char* name = app->signal_count ?
+        furi_string_get_cstr(app->signal_names[app->selected_item]) : "";
+    canvas_draw_str(canvas, 8, 29, name);
+    canvas_draw_str(canvas, 8, 43, "Only from this remote.");
+    canvas_draw_str(canvas, 8, 56, "OK REMOVE   BACK CANCEL");
+}
+
 static void draw_learn(Canvas* canvas, RemoteMaster* app) {
     bool captured = app->screen == ScreenCaptured;
     canvas_clear(canvas);
@@ -787,6 +857,33 @@ static bool main_input(InputEvent* event, void* context) {
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
 
     if(app->screen == ScreenLearn) return false;
+    if(app->screen == ScreenConfirmRemove) {
+        if(event->key == InputKeyBack) {
+            app->screen = ScreenManage;
+            refresh_view(app);
+            return true;
+        }
+        if(event->key == InputKeyOk) {
+            size_t removed = app->selected_item;
+            if(remove_signal_button(app, removed)) {
+                scan_signal_names(app);
+                if(app->signal_count) {
+                    app->selected_item = removed < app->signal_count ? removed : app->signal_count - 1;
+                    keep_selected_visible(app);
+                } else {
+                    app->selected_item = 0;
+                    app->layout_scroll = 0;
+                }
+                app->screen = app->signal_count ? ScreenSignals : ScreenHome;
+            } else {
+                app->screen = ScreenManage;
+                show_message(app, "REMOVE FAILED", "Original remote kept safe.");
+            }
+            refresh_view(app);
+            return true;
+        }
+        return true;
+    }
     if(app->screen == ScreenManage) {
         if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 2) % 3;
         else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 3;
@@ -798,7 +895,11 @@ static bool main_input(InputEvent* event, void* context) {
                 app->remote_file_created = true;
                 app->buttons_saved = app->signal_count;
                 learn_start(app);
-            } else request_remote_rename(app);
+            } else if(app->manage_selected == 2) request_remote_rename(app);
+            else {
+                app->screen = ScreenConfirmRemove;
+                refresh_view(app);
+            }
             return true;
         } else return false;
         refresh_view(app);
