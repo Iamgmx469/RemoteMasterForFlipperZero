@@ -165,7 +165,7 @@ static void text_input_result(void* context) {
     RemoteMaster* app = context;
     if(app->text_stage == TextStageDevice) {
         size_t out = 0;
-        for(size_t i = 0; app->device_name[i] && out < sizeof(app->device_path) - 8; i++) {
+        for(size_t i = 0; app->device_name[i] && out < sizeof(app->device_name) - 1; i++) {
             char ch = app->device_name[i];
             if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
                (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') {
@@ -181,7 +181,7 @@ static void text_input_result(void* context) {
         }
         memcpy(app->device_path + out, ".ir", 4);
         char full_path[128];
-        snprintf(full_path, sizeof(full_path), "%s/%s", IR_DIR, app->device_path);
+        snprintf(full_path, sizeof(full_path), "%s/%.31s", IR_DIR, app->device_path);
         strlcpy(app->device_path, full_path, sizeof(app->device_path));
         app->remote_file_created = false;
         learn_start(app);
