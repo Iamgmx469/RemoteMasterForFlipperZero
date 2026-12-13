@@ -614,6 +614,7 @@ static bool app_navigation(void* context) {
         app->captured_timings = NULL;
         app->captured = false;
         show_home(app);
+        view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
         return true;
     }
     if(app->screen == ScreenSignals) {
