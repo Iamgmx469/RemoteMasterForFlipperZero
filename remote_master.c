@@ -181,13 +181,15 @@ static void text_input_result(void* context) {
             char ch = app->button_name[i];
             if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
                (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') clean_name[out++] = ch;
-            else if(ch == ' ' && out > 0 && clean_name[out - 1] != '_') clean_name[out++] = '_';
+            else if(ch == ' ' && out > 0 && clean_name[out - 1] != ' ') clean_name[out++] = ' ';
         }
-        while(out > 0 && clean_name[out - 1] == '_') clean_name[--out] = '\0';
+        while(out > 0 && (clean_name[out - 1] == '_' || clean_name[out - 1] == ' ')) clean_name[--out] = '\0';
         if(out == 0 || !rename_signal_button(app, app->selected_item, clean_name)) {
             show_message(app, "RENAME FAILED", "Could not rename button.");
         } else {
+            size_t renamed_index = app->selected_item;
             scan_signal_names(app);
+            if(app->signal_count) app->selected_item = renamed_index < app->signal_count ? renamed_index : app->signal_count - 1;
             app->screen = ScreenSignals;
             refresh_view(app);
         }
@@ -496,65 +498,63 @@ static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) 
 
 
 static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name) {
-    FlipperFormat* format = flipper_format_file_alloc(app->storage);
-    bool opened = flipper_format_file_open_existing(format, furi_string_get_cstr(app->selected_file));
-    bool ok = false;
-    if(opened && flipper_format_rewind(format)) {
-        FuriString* name = furi_string_alloc();
-        size_t target_offset = 0;
-        bool found = false;
-        for(size_t i = 0; i <= index; i++) {
-            size_t offset = flipper_format_tell(format);
-            if(!flipper_format_read_string(format, "name", name)) break;
-            if(i == index) {
-                target_offset = offset;
-                found = true;
-            }
-            /* Skip this entry's remaining fields by seeking the next name on the next iteration. */
-            if(i < index) {
-                FuriString* type = furi_string_alloc();
-                if(!flipper_format_read_string(format, "type", type)) {
-                    furi_string_free(type);
-                    break;
-                }
-                if(furi_string_equal_str(type, "parsed")) {
-                    FuriString* protocol = furi_string_alloc();
-                    uint8_t bytes[4];
-                    if(!flipper_format_read_string(format, "protocol", protocol) ||
-                       !flipper_format_read_hex(format, "address", bytes, 4) ||
-                       !flipper_format_read_hex(format, "command", bytes, 4)) found = false;
-                    furi_string_free(protocol);
-                } else if(furi_string_equal_str(type, "raw")) {
-                    uint32_t frequency, count = 0;
-                    float duty;
-                    if(!flipper_format_read_uint32(format, "frequency", &frequency, 1) ||
-                       !flipper_format_read_float(format, "duty_cycle", &duty, 1) ||
-                       !flipper_format_get_value_count(format, "data", &count) ||
-                       count == 0 || count > MAX_TIMINGS) {
-                        furi_string_free(type);
-                        break;
-                    }
-                    uint32_t* timings = malloc(sizeof(uint32_t) * count);
-                    if(!timings || !flipper_format_read_uint32(format, "data", timings, count)) {
-                        free(timings);
-                        furi_string_free(type);
-                        break;
-                    }
-                    free(timings);
-                } else {
-                    furi_string_free(type);
-                    break;
-                }
-                furi_string_free(type);
-            }
+    char original[128];
+    char temporary[128];
+    char backup[128];
+    strlcpy(original, furi_string_get_cstr(app->selected_file), sizeof(original));
+    if(snprintf(temporary, sizeof(temporary), "%s.tmp", original) >= (int)sizeof(temporary) ||
+       snprintf(backup, sizeof(backup), "%s.bak", original) >= (int)sizeof(backup)) return false;
+
+    storage_common_remove(app->storage, temporary);
+    storage_common_remove(app->storage, backup);
+
+    FlipperFormat* output = flipper_format_file_alloc(app->storage);
+    bool output_open = flipper_format_file_open_always(output, temporary);
+    bool ok = output_open && flipper_format_write_header_cstr(output, "IR signals", 1);
+
+    for(size_t i = 0; ok && i < app->signal_count; i++) {
+        ParsedSignal signal = {0};
+        if(!parse_signal(app, i, &signal)) {
+            free(signal.timings);
+            ok = false;
+            break;
         }
-        if(found && flipper_format_seek(format, (int32_t)target_offset, FlipperFormatOffsetFromStart))
-            ok = flipper_format_update_string_cstr(format, "name", new_name);
-        furi_string_free(name);
+
+        const char* name = (i == index) ? new_name : furi_string_get_cstr(app->signal_names[i]);
+        ok = flipper_format_write_string_cstr(output, "name", name);
+        if(ok && signal.is_raw) {
+            ok = flipper_format_write_string_cstr(output, "type", "raw") &&
+                 flipper_format_write_uint32(output, "frequency", &signal.frequency, 1) &&
+                 flipper_format_write_float(output, "duty_cycle", &signal.duty_cycle, 1) &&
+                 flipper_format_write_uint32(output, "data", signal.timings, (uint16_t)signal.timings_size);
+        } else if(ok) {
+            ok = flipper_format_write_string_cstr(output, "type", "parsed") &&
+                 flipper_format_write_string_cstr(output, "protocol", infrared_get_protocol_name(signal.protocol)) &&
+                 flipper_format_write_hex(output, "address", signal.address, 4) &&
+                 flipper_format_write_hex(output, "command", signal.command, 4);
+        }
+        free(signal.timings);
     }
-    if(opened) flipper_format_file_close(format);
-    flipper_format_free(format);
-    return ok;
+
+    if(output_open) flipper_format_file_close(output);
+    flipper_format_free(output);
+
+    if(!ok) {
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+
+    if(storage_common_rename(app->storage, original, backup) != FSE_OK) {
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+    if(storage_common_rename(app->storage, temporary, original) != FSE_OK) {
+        storage_common_rename(app->storage, backup, original);
+        storage_common_remove(app->storage, temporary);
+        return false;
+    }
+    storage_common_remove(app->storage, backup);
+    return true;
 }
 
 static bool transmit_signal(RemoteMaster* app, size_t index) {
@@ -682,7 +682,7 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
                                 AlignCenter, AlignCenter, label);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "OK SEND   HOLD OK RENAME");
+    canvas_draw_str(canvas, 4, 63, "OK SEND   HOLD OK MANAGE");
 }
 
 static void draw_learn(Canvas* canvas, RemoteMaster* app) {
