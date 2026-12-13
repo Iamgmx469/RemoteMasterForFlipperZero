@@ -77,6 +77,8 @@ static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
 static bool scan_signal_names(RemoteMaster* app);
 static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal);
+static void clear_signal_names(RemoteMaster* app);
+static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length);
 
 #define EVENT_SIGNAL_CAPTURED 1
 #define LEARNED_IR_PATH EXT_PATH("infrared/RemoteMaster_Learned.ir")
