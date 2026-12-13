@@ -487,10 +487,10 @@ static void load_dpad_layout(RemoteMaster* app) {
 static bool save_dpad_layout(RemoteMaster* app) {
     char path[160];
     if(!dpad_layout_path(app, path, sizeof(path)) || app->signal_count > MAX_SIGNALS) return false;
+    uint32_t* positions = app->signal_count ? malloc(sizeof(uint32_t) * app->signal_count * 2) : NULL;
+    if(app->signal_count && !positions) return false;
     FlipperFormat* format = flipper_format_file_alloc(app->storage);
     bool ok = flipper_format_file_open_always(format, path);
-    uint32_t* positions = app->signal_count ? malloc(sizeof(uint32_t) * app->signal_count * 2) : NULL;
-    if(app->signal_count && !positions) { flipper_format_free(format); return false; }
     for(size_t i = 0; i < app->signal_count; i++) { positions[i * 2] = app->button_x[i]; positions[i * 2 + 1] = app->button_y[i]; }
     if(ok) {
         ok = flipper_format_write_header_cstr(format, "Remote Master Layout", 1) && flipper_format_write_uint32(format, "dpad", app->dpad_slots, 5);
