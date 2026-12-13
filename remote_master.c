@@ -872,6 +872,7 @@ static bool main_input(InputEvent* event, void* context) {
                     if(scan_signal_names(app)) {
                         app->screen = ScreenSignals;
                         app->selected_item = 0;
+                        app->layout_scroll = 0;
                     } else {
                         show_message(app, "EMPTY LIBRARY", "No readable buttons\\nwere found in this file.");
                     }
@@ -936,6 +937,16 @@ static bool app_navigation(void* context) {
         learn_stop(app);
         if(app->remote_file_created) {
             scan_signal_names(app);
+            if(app->signal_count) {
+                app->selected_item = app->signal_count - 1;
+                if(app->selected_item < 24) {
+                    const size_t slot_y[24] = {
+                        28,28,58,58,58,84,84,84,110,110,110,136,
+                        136,136,166,166,166,190,190,214,214,238,264,264};
+                    app->layout_scroll = slot_y[app->selected_item] > 38 ?
+                        slot_y[app->selected_item] - 38 : 0;
+                }
+            }
             app->screen = ScreenSignals;
         } else {
             app->screen = ScreenHome;
