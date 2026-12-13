@@ -23,7 +23,7 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured } RemoteScreen;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured, ScreenTextInput } RemoteScreen;
 typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
@@ -49,6 +49,7 @@ struct RemoteMaster {
     TextInput* text_input;
     NotificationApp* notification;
     TextStage text_stage;
+    RemoteScreen text_return_screen;
     char device_name[32];
     char button_name[32];
     char device_path[128];
@@ -190,7 +191,8 @@ static void text_input_result(void* context) {
             size_t renamed_index = app->selected_item;
             scan_signal_names(app);
             if(app->signal_count) app->selected_item = renamed_index < app->signal_count ? renamed_index : app->signal_count - 1;
-            app->screen = ScreenSignals;
+            app->screen = ScreenManage;
+            view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
             refresh_view(app);
         }
     } else if(app->text_stage == TextStageRenameDevice) {
@@ -213,7 +215,7 @@ static void text_input_result(void* context) {
         char new_path[128];
         snprintf(new_path, sizeof(new_path), "%s/%s.ir", IR_DIR, new_name);
         if(strcmp(new_path, app->rename_old_path) == 0) {
-            app->screen = ScreenSignals;
+            app->screen = ScreenManage;
             view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
             refresh_view(app);
             return;
@@ -222,12 +224,14 @@ static void text_input_result(void* context) {
             app->storage, app->rename_old_path, new_path);
         if(result == FSE_OK) {
             furi_string_set_str(app->selected_file, new_path);
+            furi_string_set_str(app->selected_file, new_path);
             show_message(app, "REMOTE RENAMED", "Remote name updated.");
-            app->screen = ScreenSignals;
+            app->screen = ScreenManage;
         } else {
             show_message(app, "RENAME FAILED", "Name may already exist.");
-            app->screen = ScreenSignals;
+            app->screen = ScreenManage;
         }
+        view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
         refresh_view(app);
     } else if(app->text_stage == TextStageDevice) {
         size_t out = 0;
@@ -266,6 +270,8 @@ static void text_input_result(void* context) {
 }
 
 static void request_button_name(RemoteMaster* app) {
+    app->text_return_screen = ScreenCaptured;
+    app->screen = ScreenTextInput;
     app->text_stage = TextStageButton;
     strlcpy(app->button_name, "Power", sizeof(app->button_name));
     text_input_reset(app->text_input);
@@ -276,6 +282,8 @@ static void request_button_name(RemoteMaster* app) {
 }
 
 static void request_device_name(RemoteMaster* app) {
+    app->text_return_screen = ScreenHome;
+    app->screen = ScreenTextInput;
     app->text_stage = TextStageDevice;
     strlcpy(app->device_name, "My Remote", sizeof(app->device_name));
     text_input_reset(app->text_input);
@@ -286,6 +294,8 @@ static void request_device_name(RemoteMaster* app) {
 }
 
 static void request_button_rename(RemoteMaster* app) {
+    app->text_return_screen = ScreenManage;
+    app->screen = ScreenTextInput;
     const char* current = furi_string_get_cstr(app->signal_names[app->selected_item]);
     strlcpy(app->button_name, current, sizeof(app->button_name));
     app->text_stage = TextStageRenameButton;
@@ -297,6 +307,8 @@ static void request_button_rename(RemoteMaster* app) {
 }
 
 static void request_remote_rename(RemoteMaster* app) {
+    app->text_return_screen = ScreenManage;
+    app->screen = ScreenTextInput;
     const char* path = furi_string_get_cstr(app->selected_file);
     strlcpy(app->rename_old_path, path, sizeof(app->rename_old_path));
     const char* base = strrchr(path, '/');
@@ -617,7 +629,7 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
-    const char* labels[3] = {"RENAME BUTTON", "ADD BUTTON", "RENAME REMOTE"};
+    const char* labels[3] = {"EDIT BUTTON NAME", "LEARN NEW BUTTON", "EDIT REMOTE NAME"};
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < 3; i++) {
         int y = 20 + (int)i * 14;
@@ -632,7 +644,7 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
         canvas_draw_str(canvas, 10, y + 9, labels[i]);
     }
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "UP/DOWN SELECT   OK OPEN");
+    canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
@@ -881,6 +893,12 @@ static bool app_navigation(void* context) {
         app->captured_timings_size = 0;
         app->captured = false;
         learn_start(app);
+        return true;
+    }
+    if(app->screen == ScreenTextInput) {
+        app->screen = app->text_return_screen;
+        view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+        refresh_view(app);
         return true;
     }
     if(app->screen == ScreenManage) {
