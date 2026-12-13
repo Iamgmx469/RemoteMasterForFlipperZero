@@ -101,6 +101,7 @@ static void clear_signal_names(RemoteMaster* app);
 static void clear_remote_files(RemoteMaster* app);
 static bool scan_remote_files(RemoteMaster* app);
 static void open_selected_remote(RemoteMaster* app);
+static void keep_selected_visible(RemoteMaster* app);
 static uint32_t bytes_to_u32_le(const uint8_t* bytes, uint8_t length);
 
 #define EVENT_SIGNAL_CAPTURED 1
@@ -753,13 +754,13 @@ static void clear_remote_files(RemoteMaster* app) {
 static bool scan_remote_files(RemoteMaster* app) {
     clear_remote_files(app);
     File* dir = storage_file_alloc(app->storage);
-    FuriString* filename = furi_string_alloc();
+    char filename[256];
     FileInfo info;
     size_t capacity = 0;
-    bool opened = storage_dir_open(app->storage, dir, IR_DIR);
+    bool opened = storage_dir_open(dir, IR_DIR);
     if(opened) {
-        while(storage_dir_read(app->storage, dir, &info, filename)) {
-            const char* name = furi_string_get_cstr(filename);
+        while(storage_dir_read(dir, &info, filename, sizeof(filename))) {
+            const char* name = filename;
             size_t len = strlen(name);
             if((info.flags & FSF_DIRECTORY) || len < 4 || strcmp(name + len - 3, ".ir") != 0) continue;
             if(app->remote_count == capacity) {
@@ -769,11 +770,11 @@ static bool scan_remote_files(RemoteMaster* app) {
                 app->remote_files = next;
                 capacity = next_capacity;
             }
-            app->remote_files[app->remote_count++] = furi_string_alloc_set(filename);
+            app->remote_files[app->remote_count] = furi_string_alloc_set(name);
+            app->remote_count++;
         }
-        storage_dir_close(app->storage, dir);
+        storage_dir_close(dir);
     }
-    furi_string_free(filename);
     storage_file_free(dir);
     return app->remote_count > 0;
 }
