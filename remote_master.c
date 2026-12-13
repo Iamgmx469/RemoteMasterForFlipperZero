@@ -23,8 +23,8 @@
 #define MAX_TIMINGS 1024
 #define SIGNALS_PER_PAGE 4
 
-typedef enum { ScreenHome, ScreenSignals, ScreenLearn, ScreenCaptured } RemoteScreen;
-typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice } TextStage;
+typedef enum { ScreenHome, ScreenSignals, ScreenManage, ScreenLearn, ScreenCaptured } RemoteScreen;
+typedef enum { TextStageDevice, TextStageButton, TextStageRenameDevice, TextStageRenameButton } TextStage;
 
 typedef struct {
     bool is_raw;
@@ -59,6 +59,7 @@ struct RemoteMaster {
     FuriString** signal_names;
     size_t signal_count;
     size_t selected_item;
+    size_t manage_selected;
     RemoteScreen screen;
     InfraredWorker* worker;
     bool captured;
@@ -75,6 +76,7 @@ typedef struct {
 
 static void refresh_view(RemoteMaster* app);
 static void show_home(RemoteMaster* app);
+static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name);
 static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
 static bool scan_signal_names(RemoteMaster* app);
@@ -172,7 +174,24 @@ static bool save_captured_signal(RemoteMaster* app) {
 
 static void text_input_result(void* context) {
     RemoteMaster* app = context;
-    if(app->text_stage == TextStageRenameDevice) {
+    if(app->text_stage == TextStageRenameButton) {
+        char clean_name[32] = {0};
+        size_t out = 0;
+        for(size_t i = 0; app->button_name[i] && out < sizeof(clean_name) - 1; i++) {
+            char ch = app->button_name[i];
+            if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+               (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') clean_name[out++] = ch;
+            else if(ch == ' ' && out > 0 && clean_name[out - 1] != '_') clean_name[out++] = '_';
+        }
+        while(out > 0 && clean_name[out - 1] == '_') clean_name[--out] = '\0';
+        if(out == 0 || !rename_signal_button(app, app->selected_item, clean_name)) {
+            show_message(app, "RENAME FAILED", "Could not rename button.");
+        } else {
+            scan_signal_names(app);
+            app->screen = ScreenSignals;
+            refresh_view(app);
+        }
+    } else if(app->text_stage == TextStageRenameDevice) {
         char new_name[32] = {0};
         size_t out = 0;
         for(size_t i = 0; app->device_name[i] && out < sizeof(new_name) - 1; i++) {
@@ -260,6 +279,17 @@ static void request_device_name(RemoteMaster* app) {
     text_input_set_header_text(app->text_input, "Name this remote");
     text_input_set_result_callback(app->text_input, text_input_result, app,
                                    app->device_name, sizeof(app->device_name), true);
+    view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
+}
+
+static void request_button_rename(RemoteMaster* app) {
+    const char* current = furi_string_get_cstr(app->signal_names[app->selected_item]);
+    strlcpy(app->button_name, current, sizeof(app->button_name));
+    app->text_stage = TextStageRenameButton;
+    text_input_reset(app->text_input);
+    text_input_set_header_text(app->text_input, "Rename button");
+    text_input_set_result_callback(app->text_input, text_input_result, app,
+                                   app->button_name, sizeof(app->button_name), true);
     view_dispatcher_switch_to_view(app->dispatcher, VIEW_TEXT_INPUT);
 }
 
@@ -463,6 +493,69 @@ static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal) 
     return ok;
 }
 
+
+static bool rename_signal_button(RemoteMaster* app, size_t index, const char* new_name) {
+    FlipperFormat* format = flipper_format_file_alloc(app->storage);
+    bool opened = flipper_format_file_open_existing(format, furi_string_get_cstr(app->selected_file));
+    bool ok = false;
+    if(opened && flipper_format_rewind(format)) {
+        FuriString* name = furi_string_alloc();
+        size_t target_offset = 0;
+        bool found = false;
+        for(size_t i = 0; i <= index; i++) {
+            size_t offset = flipper_format_tell(format);
+            if(!flipper_format_read_string(format, "name", name)) break;
+            if(i == index) {
+                target_offset = offset;
+                found = true;
+            }
+            /* Skip this entry's remaining fields by seeking the next name on the next iteration. */
+            if(i < index) {
+                FuriString* type = furi_string_alloc();
+                if(!flipper_format_read_string(format, "type", type)) {
+                    furi_string_free(type);
+                    break;
+                }
+                if(furi_string_equal_str(type, "parsed")) {
+                    FuriString* protocol = furi_string_alloc();
+                    uint8_t bytes[4];
+                    if(!flipper_format_read_string(format, "protocol", protocol) ||
+                       !flipper_format_read_hex(format, "address", bytes, 4) ||
+                       !flipper_format_read_hex(format, "command", bytes, 4)) found = false;
+                    furi_string_free(protocol);
+                } else if(furi_string_equal_str(type, "raw")) {
+                    uint32_t frequency, count = 0;
+                    float duty;
+                    if(!flipper_format_read_uint32(format, "frequency", &frequency, 1) ||
+                       !flipper_format_read_float(format, "duty_cycle", &duty, 1) ||
+                       !flipper_format_get_value_count(format, "data", &count) ||
+                       count == 0 || count > MAX_TIMINGS) {
+                        furi_string_free(type);
+                        break;
+                    }
+                    uint32_t* timings = malloc(sizeof(uint32_t) * count);
+                    if(!timings || !flipper_format_read_uint32(format, "data", timings, count)) {
+                        free(timings);
+                        furi_string_free(type);
+                        break;
+                    }
+                    free(timings);
+                } else {
+                    furi_string_free(type);
+                    break;
+                }
+                furi_string_free(type);
+            }
+        }
+        if(found && flipper_format_seek(format, (int32_t)target_offset, FlipperFormatOffsetFromStart))
+            ok = flipper_format_update_string_cstr(format, "name", new_name);
+        furi_string_free(name);
+    }
+    if(opened) flipper_format_file_close(format);
+    flipper_format_free(format);
+    return ok;
+}
+
 static bool transmit_signal(RemoteMaster* app, size_t index) {
     ParsedSignal* signal = malloc(sizeof(ParsedSignal));
     if(!signal) return false;
@@ -497,7 +590,7 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str(canvas, 5, 23, "IR REMOTE CENTRE");
 
-    const char* labels[4] = {"IR LIBRARY", "LEARN IR", "MACROS", "SETUP"};
+    const char* labels[4] = {"IR LIBRARY", "LEARN IR", "MACROS", ""};
     const int xs[4] = {4, 66, 4, 66};
     const int ys[4] = {26, 26, 43, 43};
     for(uint8_t i = 0; i < 4; i++) {
@@ -514,6 +607,31 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
     }
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_str(canvas, 4, 63, "D-PAD MOVE     OK OPEN");
+}
+
+static void draw_manage(Canvas* canvas, RemoteMaster* app) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 5, 10, "MANAGE REMOTE");
+    const char* labels[3] = {"RENAME BUTTON", "ADD BUTTON", "RENAME REMOTE"};
+    canvas_set_font(canvas, FontSecondary);
+    for(size_t i = 0; i < 3; i++) {
+        int y = 20 + (int)i * 14;
+        if(app->manage_selected == i) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rbox(canvas, 4, y, 120, 12, 2);
+            canvas_set_color(canvas, ColorWhite);
+        } else {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rframe(canvas, 4, y, 120, 12, 2);
+        }
+        canvas_draw_str(canvas, 10, y + 9, labels[i]);
+    }
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, 4, 63, "UP/DOWN SELECT   OK OPEN");
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
@@ -600,6 +718,7 @@ static void main_draw(Canvas* canvas, void* model_ptr) {
     if(!app) return;
     if(app->screen == ScreenHome) draw_home(canvas, app);
     else if(app->screen == ScreenSignals) draw_signals(canvas, app);
+    else if(app->screen == ScreenManage) draw_manage(canvas, app);
     else draw_learn(canvas, app);
 }
 
@@ -613,12 +732,31 @@ static bool main_input(InputEvent* event, void* context) {
     RemoteMaster* app = context;
     if(app->screen == ScreenSignals && event->key == InputKeyOk &&
        event->type == InputTypeLong) {
-        request_remote_rename(app);
+        app->screen = ScreenManage;
+        app->manage_selected = 0;
+        refresh_view(app);
         return true;
     }
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
 
     if(app->screen == ScreenLearn) return false;
+    if(app->screen == ScreenManage) {
+        if(event->key == InputKeyUp) app->manage_selected = (app->manage_selected + 2) % 3;
+        else if(event->key == InputKeyDown) app->manage_selected = (app->manage_selected + 1) % 3;
+        else if(event->key == InputKeyBack) { app->screen = ScreenSignals; refresh_view(app); return true; }
+        else if(event->key == InputKeyOk) {
+            if(app->manage_selected == 0) request_button_rename(app);
+            else if(app->manage_selected == 1) {
+                strlcpy(app->device_path, furi_string_get_cstr(app->selected_file), sizeof(app->device_path));
+                app->remote_file_created = true;
+                app->buttons_saved = app->signal_count;
+                learn_start(app);
+            } else request_remote_rename(app);
+            return true;
+        } else return false;
+        refresh_view(app);
+        return true;
+    }
     if(app->screen == ScreenCaptured) {
         if(event->key == InputKeyOk) {
             if(app->captured_duplicate) {
@@ -678,8 +816,6 @@ static bool main_input(InputEvent* event, void* context) {
                 request_device_name(app);
             } else if(app->selected_item == 2) {
                 show_message(app, "COMING SOON", "Macro Studio is not\\nbuilt yet.");
-            } else {
-                show_message(app, "REMOTE MASTER", "D-pad moves around.\\nOK selects. Back returns.");
             }
             return true;
         default:
@@ -726,7 +862,12 @@ static bool app_navigation(void* context) {
     RemoteMaster* app = context;
     if(app->screen == ScreenLearn) {
         learn_stop(app);
-        app->screen = ScreenHome;
+        if(app->remote_file_created) {
+            scan_signal_names(app);
+            app->screen = ScreenSignals;
+        } else {
+            app->screen = ScreenHome;
+        }
         refresh_view(app);
         return true;
     }
@@ -736,6 +877,11 @@ static bool app_navigation(void* context) {
         app->captured_timings_size = 0;
         app->captured = false;
         learn_start(app);
+        return true;
+    }
+    if(app->screen == ScreenManage) {
+        app->screen = ScreenSignals;
+        refresh_view(app);
         return true;
     }
     if(app->screen == ScreenSignals) {
