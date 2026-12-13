@@ -653,99 +653,78 @@ static void draw_manage(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 4, 63, "BACK RETURN   OK SELECT");
 }
 
-static void draw_remote_button(
-    Canvas* canvas,
-    RemoteMaster* app,
-    size_t index,
-    int x,
-    int y,
-    int w,
-    int h,
-    bool accent) {
-    int screen_y = y - (int)app->layout_scroll + 16;
-    if(screen_y + h < 15 || screen_y > 55) return;
-    bool selected = index == app->selected_item;
-    if(selected) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_rbox(canvas, x, screen_y, w, h, 3);
-        canvas_set_color(canvas, ColorWhite);
-    } else {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_rframe(canvas, x, screen_y, w, h, 3);
+static void keep_selected_visible(RemoteMaster* app) {
+    if(app->signal_count == 0) {
+        app->layout_scroll = 0;
+        return;
     }
-    const char* name = index < app->signal_count ?
-        furi_string_get_cstr(app->signal_names[index]) : "+";
-    char label[20];
+    size_t row = app->selected_item / 3;
+    size_t y = 14 + row * 15;
+    if(y < app->layout_scroll + 14) app->layout_scroll = y > 14 ? y - 14 : 0;
+    else if(y + 12 > app->layout_scroll + 60) app->layout_scroll = y + 12 - 60;
+    size_t rows = (app->signal_count + 2) / 3;
+    size_t max_scroll = rows * 15 > 48 ? rows * 15 - 48 : 0;
+    if(app->layout_scroll > max_scroll) app->layout_scroll = max_scroll;
+}
+
+static void draw_remote_button(Canvas* canvas, RemoteMaster* app, size_t index) {
+    size_t row = index / 3;
+    size_t col = index % 3;
+    int x = 20 + (int)col * 31;
+    int y = 14 + (int)row * 15 - (int)app->layout_scroll;
+    if(y + 12 < 13 || y > 62) return;
+
+    bool selected = index == app->selected_item;
+    canvas_set_color(canvas, ColorBlack);
+    if(selected) canvas_draw_rbox(canvas, x, y, 25, 12, 2);
+    else canvas_draw_rframe(canvas, x, y, 25, 12, 2);
+
+    if(selected) canvas_set_color(canvas, ColorWhite);
+    const char* name = furi_string_get_cstr(app->signal_names[index]);
+    char label[18];
     size_t len = strlen(name);
-    if(len > sizeof(label) - 1) len = sizeof(label) - 1;
+    if(len >= sizeof(label)) len = sizeof(label) - 1;
     memcpy(label, name, len);
-    label[len] = '\0';
+    label[len] = '\\0';
     canvas_set_font(canvas, FontSecondary);
-    while(canvas_string_width(canvas, label) > w - 4 && len > 3) label[--len] = '\0';
-    canvas_draw_str_aligned(canvas, x + w / 2, screen_y + h / 2 + 3,
-                            AlignCenter, AlignCenter, label);
-    UNUSED(accent);
+    while(canvas_string_width(canvas, label) > 21 && len > 1) label[--len] = '\\0';
+    canvas_draw_str_aligned(canvas, x + 12, y + 8, AlignCenter, AlignCenter, label);
 }
 
 static void draw_signals(Canvas* canvas, RemoteMaster* app) {
-    // The remote is drawn as a tall pixel-style canvas. The viewport scrolls
-    // vertically while the selected physical button remains highlighted.
-    static const uint8_t slot_x[24] = {
-        24, 80, 24, 60, 96, 24, 60, 96, 24, 60, 96, 24,
-        60, 96, 24, 60, 96, 60, 24, 60, 96, 60, 24, 96};
-    static const uint16_t slot_y[24] = {
-        28, 28, 58, 58, 58, 84, 84, 84, 110, 110, 110, 136,
-        136, 136, 166, 166, 166, 190, 190, 214, 214, 238, 264, 264};
-    static const uint8_t slot_w[24] = {
-        28, 28, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24,
-        24, 24, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28};
-    static const uint8_t slot_h[24] = {
-        14, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
-        16, 16, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14};
-
     canvas_clear(canvas);
+
+    // Fixed remote casing fills the physical 128x64 display. Only its keys
+    // scroll, so the frame and navigation remain stable while browsing.
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, 0, 128, 14);
+    canvas_draw_rbox(canvas, 9, 2, 110, 61, 5);
     canvas_set_color(canvas, ColorWhite);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 10, "REMOTE CONTROL");
-    char position[16];
+    canvas_draw_rbox(canvas, 13, 5, 102, 55, 4);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str(canvas, 17, 11, "REMOTE MASTER");
+    char position[12];
     snprintf(position, sizeof(position), "%u/%u",
              (unsigned)(app->selected_item + 1), (unsigned)app->signal_count);
-    canvas_draw_str_aligned(canvas, 123, 10, AlignRight, AlignBottom, position);
+    canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
-    int body_y = 16 - (int)app->layout_scroll;
-    // Pixel-art casing, shoulder and IR emitter.
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 13, body_y + 4, 102, 274);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 18, body_y + 9, 92, 264);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 21, body_y + 12, 86, 258);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 25, body_y + 16, 78, 250);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 55, body_y, 18, 13);
-    canvas_draw_box(canvas, 49, body_y + 11, 30, 7);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 55, body_y + 3, 18, 7);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 57, body_y + 5, 14, 4);
-
-    // Keypad and navigation wells are drawn first; learned commands sit on top.
-    for(size_t i = 0; i < 24; i++) {
-        int y = (int)slot_y[i] - (int)app->layout_scroll + 16;
-        if(y + slot_h[i] < 15 || y > 55) continue;
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_rframe(canvas, slot_x[i] - 2, y - 2,
-                           slot_w[i] + 4, slot_h[i] + 4, 2);
-        draw_remote_button(canvas, app, i, slot_x[i], slot_y[i],
-                           slot_w[i], slot_h[i], i < 2);
+    for(size_t i = 0; i < app->signal_count; i++) {
+        draw_remote_button(canvas, app, i);
     }
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str(canvas, 4, 63, "UP/DOWN SCROLL  OK SEND");
-}
 
+    // A slim scrollbar indicates position without consuming a row of keys.
+    size_t rows = (app->signal_count + 2) / 3;
+    size_t content_height = rows * 15;
+    if(content_height > 48) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_line(canvas, 111, 15, 111, 57);
+        size_t thumb_h = (48 * 42) / content_height;
+        if(thumb_h < 4) thumb_h = 4;
+        size_t max_scroll = content_height - 48;
+        int thumb_y = 15 + (int)((app->layout_scroll * (42 - thumb_h)) / max_scroll);
+        canvas_draw_box(canvas, 109, thumb_y, 4, (int)thumb_h);
+    }
+}
 static void draw_learn(Canvas* canvas, RemoteMaster* app) {
     bool captured = app->screen == ScreenCaptured;
     canvas_clear(canvas);
