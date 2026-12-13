@@ -6,11 +6,11 @@ Remote Master is a native Flipper Zero infrared remote-control app with D-pad na
 
 - Custom dashboard and directional-pad navigation
 - Browse compatible `.ir` files under `/ext/infrared`
-- Select saved commands in a two-column remote-style button grid
+- Browse saved commands in a two-column scrollable remote layout with a fixed five-way D-pad (Up, Down, Left, Right, OK) drawn into the remote artwork
 - Transmit supported decoded protocols and raw timing signals
 - Name a remote before learning it
 - Name each learned button and append multiple commands to the same `.ir` remote file
-- Manage an existing remote: rename its selected button, add another learned command, or rename the remote
+- Manage an existing remote: rename a button, add another learned command, rename the remote, or remove a button from that remote
 - Rewrite edited `.ir` files through a temporary file and backup so other saved commands are preserved
 - Brief green LED feedback after a successful transmit
 - 10×10 FAP app icon
@@ -35,16 +35,18 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 - **OK:** open the selected section
 
 ### IR library
-- **Up / Down:** move between button rows
-- **Left / Right:** move between buttons
+- **Up / Down:** move through button rows
+- **Left / Right:** select between the two command columns
+- The five-way D-pad is shown as part of the remote face; assigning learned commands to those positions is part of the upcoming layout editor
 - **OK:** transmit the selected command
 - **Hold OK:** open Manage Remote for the selected remote
 - **Back:** return to the dashboard
 
 ### Manage Remote
-- **Up / Down:** choose Rename Button, Add Button, or Rename Remote
+- **Up / Down:** choose Rename Button, Add Button, Rename Remote, or Remove Button
 - **OK:** open the selected action
 - **Add Button:** learn and append another command to the currently selected remote
+- **Remove Button:** confirm to remove the selected command from the current remote's `.ir` file; other remotes are not changed
 - **Back:** return to the remote's button grid
 
 ### Learn IR
@@ -53,6 +55,7 @@ The device name becomes the `.ir` filename under `/ext/infrared`. If you create 
 
 ## Planned work
 
+- Assign learned commands to the remote's dedicated D-pad and other custom positions
 - Editable remote layouts and button placement
 - Reorder and delete saved buttons
 - Macro Studio with ordered commands and configurable delays
