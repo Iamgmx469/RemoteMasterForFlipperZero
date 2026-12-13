@@ -62,6 +62,7 @@ struct RemoteMaster {
     InfraredWorker* worker;
     bool captured;
     bool captured_raw;
+    bool captured_duplicate;
     InfraredMessage captured_message;
     uint32_t* captured_timings;
     size_t captured_timings_size;
@@ -74,6 +75,8 @@ typedef struct {
 static void refresh_view(RemoteMaster* app);
 static void learn_start(RemoteMaster* app);
 static void show_message(RemoteMaster* app, const char* title, const char* body);
+static bool scan_signal_names(RemoteMaster* app);
+static bool parse_signal(RemoteMaster* app, size_t index, ParsedSignal* signal);
 
 #define EVENT_SIGNAL_CAPTURED 1
 #define LEARNED_IR_PATH EXT_PATH("infrared/RemoteMaster_Learned.ir")
@@ -235,10 +238,42 @@ static void learn_start(RemoteMaster* app) {
     refresh_view(app);
 }
 
+static bool captured_matches_saved(RemoteMaster* app) {
+    if(!app->remote_file_created) return false;
+    FuriString* previous_file = furi_string_alloc_set(app->selected_file);
+    furi_string_set(app->selected_file, app->device_path);
+    bool duplicate = false;
+    if(scan_signal_names(app)) {
+        for(size_t i = 0; i < app->signal_count && !duplicate; i++) {
+            ParsedSignal saved = {0};
+            if(!parse_signal(app, i, &saved)) {
+                free(saved.timings);
+                continue;
+            }
+            if(app->captured_raw && saved.is_raw) {
+                duplicate = saved.frequency == INFRARED_COMMON_CARRIER_FREQUENCY &&
+                    saved.timings_size == app->captured_timings_size &&
+                    memcmp(saved.timings, app->captured_timings,
+                           sizeof(uint32_t) * saved.timings_size) == 0;
+            } else if(!app->captured_raw && !saved.is_raw) {
+                duplicate = saved.protocol == app->captured_message.protocol &&
+                    bytes_to_u32_le(saved.address, 4) == app->captured_message.address &&
+                    bytes_to_u32_le(saved.command, 4) == app->captured_message.command;
+            }
+            free(saved.timings);
+        }
+    }
+    clear_signal_names(app);
+    furi_string_set(app->selected_file, furi_string_get_cstr(previous_file));
+    furi_string_free(previous_file);
+    return duplicate;
+}
+
 static bool main_custom_event(void* context, uint32_t event) {
     RemoteMaster* app = context;
     if(event == EVENT_SIGNAL_CAPTURED && app->screen == ScreenLearn) {
         learn_stop(app);
+        app->captured_duplicate = captured_matches_saved(app);
         app->screen = ScreenCaptured;
         refresh_view(app);
         return true;
@@ -485,10 +520,14 @@ static void draw_learn(Canvas* canvas, RemoteMaster* app) {
     char count_label[28];
     snprintf(count_label, sizeof(count_label), "Saved buttons: %u", (unsigned)app->buttons_saved);
     canvas_draw_str(canvas, 8, 25, count_label);
-    if(captured) {
+    if(captured && app->captured_duplicate) {
+        canvas_draw_str(canvas, 8, 38, "Already saved!");
+        canvas_draw_str(canvas, 8, 49, "OK = continue learning");
+        canvas_draw_str(canvas, 8, 62, "BACK = retry");
+    } else if(captured) {
         canvas_draw_str(canvas, 8, 38, "Button received!");
         canvas_draw_str(canvas, 8, 49, "OK = name and save");
-        canvas_draw_str(canvas, 8, 62, "BACK = FINISH");
+        canvas_draw_str(canvas, 8, 62, "BACK = retry button");
     } else {
         canvas_draw_str(canvas, 8, 36, "Point original remote");
         canvas_draw_str(canvas, 8, 47, "at Flipper IR window");
@@ -518,7 +557,19 @@ static bool main_input(InputEvent* event, void* context) {
     if(app->screen == ScreenLearn) return false;
     if(app->screen == ScreenCaptured) {
         if(event->key == InputKeyOk) {
-            request_button_name(app);
+            if(app->captured_duplicate) {
+                learn_start(app);
+            } else {
+                request_button_name(app);
+            }
+            return true;
+        }
+        if(event->key == InputKeyBack) {
+            free(app->captured_timings);
+            app->captured_timings = NULL;
+            app->captured_timings_size = 0;
+            app->captured = false;
+            learn_start(app);
             return true;
         }
         return false;
@@ -618,9 +669,9 @@ static bool app_navigation(void* context) {
     if(app->screen == ScreenCaptured) {
         free(app->captured_timings);
         app->captured_timings = NULL;
+        app->captured_timings_size = 0;
         app->captured = false;
-        show_home(app);
-        view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
+        learn_start(app);
         return true;
     }
     if(app->screen == ScreenSignals) {
