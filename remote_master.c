@@ -64,7 +64,7 @@ struct RemoteMaster {
     size_t layout_scroll;
     uint32_t dpad_slots[5];
     uint8_t button_x[MAX_SIGNALS];
-    uint8_t button_y[MAX_SIGNALS];
+    uint16_t button_y[MAX_SIGNALS];
     size_t dpad_selected;
     size_t move_source;
     size_t move_target;
@@ -453,7 +453,7 @@ static bool dpad_layout_path(RemoteMaster* app, char* path, size_t size) {
 static void reset_button_positions(RemoteMaster* app) {
     for(size_t i = 0; i < app->signal_count && i < MAX_SIGNALS; i++) {
         app->button_x[i] = (i % 2) ? 52 : 17;
-        app->button_y[i] = (uint8_t)(14 + (i / 2) * 12);
+        app->button_y[i] = (uint16_t)(14 + (i / 2) * 14);
     }
 }
 
@@ -464,20 +464,21 @@ static void load_dpad_layout(RemoteMaster* app) {
     if(!dpad_layout_path(app, path, sizeof(path))) return;
     FlipperFormat* format = flipper_format_file_alloc(app->storage);
     uint32_t slots[5] = {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
-    uint32_t positions[MAX_SIGNALS * 2];
+    uint32_t* positions = NULL;
     bool have_positions = false;
     if(flipper_format_file_open_existing(format, path)) {
         if(flipper_format_read_uint32(format, "dpad", slots, 5)) {
             for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = slots[i] < app->signal_count ? slots[i] : UINT32_MAX;
         }
-        if(app->signal_count && app->signal_count <= MAX_SIGNALS && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;
+        if(app->signal_count && app->signal_count <= MAX_SIGNALS) {\n            positions = malloc(sizeof(uint32_t) * app->signal_count * 2);\n            if(positions && flipper_format_read_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2))) have_positions = true;\n        }
         flipper_format_file_close(format);
     }
     flipper_format_free(format);
     if(have_positions) for(size_t i = 0; i < app->signal_count; i++) {
         uint32_t x = positions[i * 2], y = positions[i * 2 + 1];
-        if(x >= 16 && x <= 84 && y >= 14 && y <= 250) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint8_t)y; }
+        if(x >= 16 && x <= 54 && y >= 14 && y <= 4096) { app->button_x[i] = (uint8_t)x; app->button_y[i] = (uint8_t)y; }
     }
+    free(positions);
 }
 
 static bool save_dpad_layout(RemoteMaster* app) {
@@ -485,13 +486,15 @@ static bool save_dpad_layout(RemoteMaster* app) {
     if(!dpad_layout_path(app, path, sizeof(path)) || app->signal_count > MAX_SIGNALS) return false;
     FlipperFormat* format = flipper_format_file_alloc(app->storage);
     bool ok = flipper_format_file_open_always(format, path);
-    uint32_t positions[MAX_SIGNALS * 2];
+    uint32_t* positions = app->signal_count ? malloc(sizeof(uint32_t) * app->signal_count * 2) : NULL;
+    if(app->signal_count && !positions) { flipper_format_free(format); return false; }
     for(size_t i = 0; i < app->signal_count; i++) { positions[i * 2] = app->button_x[i]; positions[i * 2 + 1] = app->button_y[i]; }
     if(ok) {
         ok = flipper_format_write_header_cstr(format, "Remote Master Layout", 1) && flipper_format_write_uint32(format, "dpad", app->dpad_slots, 5);
         if(ok && app->signal_count) ok = flipper_format_write_uint32(format, "positions", positions, (uint16_t)(app->signal_count * 2));
         flipper_format_file_close(format);
     }
+    free(positions);
     flipper_format_free(format);
     return ok;
 }
@@ -836,9 +839,7 @@ static void draw_signals(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str_aligned(canvas, 110, 11, AlignRight, AlignBottom, position);
 
     // Two-column command bank scrolls independently of the fixed D-pad.
-    for(size_t i = 0; i < app->signal_count; i++) {
-        draw_remote_button(canvas, app, i);
-    }
+    size_t visible_top = app->layout_scroll > 10 ? app->layout_scroll - 10 : 0;\n    size_t visible_bottom = app->layout_scroll + 60;\n    for(size_t i = 0; i < app->signal_count; i++) {\n        if(app->button_y[i] >= visible_top && app->button_y[i] <= visible_bottom)\n            draw_remote_button(canvas, app, i);\n    }
 
     // Scroll range follows the lowest positioned key.
     size_t max_y = 14;
@@ -965,9 +966,9 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
     snprintf(line, sizeof(line), "%.18s", furi_string_get_cstr(app->signal_names[app->move_source]));
     canvas_draw_str(canvas, 5, 24, line);
     canvas_draw_rframe(canvas, 12, 28, 104, 26, 3);
-    canvas_draw_rbox(canvas, app->button_x[app->move_source], 35, 30, 12, 2);
+    int preview_x = 18 + ((int)app->button_x[app->move_source] - 16) * 60 / 38;\n    int preview_y = 30 + ((int)app->button_y[app->move_source] % 20) * 0;\n    canvas_draw_rbox(canvas, preview_x, preview_y, 30, 12, 2);
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_str_aligned(canvas, app->button_x[app->move_source] + 15, 43, AlignCenter, AlignCenter, "KEY");
+    canvas_draw_str_aligned(canvas, preview_x + 15, preview_y + 8, AlignCenter, AlignCenter, "KEY");
     canvas_set_color(canvas, ColorBlack);
     snprintf(line, sizeof(line), "X:%u Y:%u", app->button_x[app->move_source], app->button_y[app->move_source]);
     canvas_draw_str(canvas, 5, 61, line);
@@ -1089,9 +1090,9 @@ static bool main_input(InputEvent* event, void* context) {
         size_t i = app->move_source;
         if(event->key == InputKeyBack) { app->screen = ScreenManage; refresh_view(app); return true; }
         if(event->key == InputKeyUp && app->button_y[i] > 14) app->button_y[i] = app->button_y[i] >= 18 ? app->button_y[i] - 4 : 14;
-        else if(event->key == InputKeyDown && app->button_y[i] < 238) app->button_y[i] += 4;
+        else if(event->key == InputKeyDown && app->button_y[i] < 4092) app->button_y[i] += 4;
         else if(event->key == InputKeyLeft && app->button_x[i] > 16) app->button_x[i] -= 4;
-        else if(event->key == InputKeyRight && app->button_x[i] < 84) app->button_x[i] += 4;
+        else if(event->key == InputKeyRight && app->button_x[i] < 54) app->button_x[i] += 4;
         else if(event->key == InputKeyOk) {
             if(save_dpad_layout(app)) { app->screen = ScreenSignals; app->selected_item = i; keep_selected_visible(app); }
             else { app->screen = ScreenManage; show_message(app, "SAVE FAILED", "Layout was not saved."); }
@@ -1321,7 +1322,7 @@ static bool app_navigation(void* context) {
             if(app->signal_count > previous_count && app->signal_count <= MAX_SIGNALS) {
                 size_t added = app->signal_count - 1;
                 app->button_x[added] = (added % 2) ? 52 : 17;
-                app->button_y[added] = (uint8_t)(14 + (added / 2) * 12);
+                app->button_y[added] = (uint16_t)(14 + (added / 2) * 14);
                 save_dpad_layout(app);
             }
             if(app->signal_count) {
