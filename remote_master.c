@@ -277,6 +277,12 @@ static void text_input_result(void* context) {
         snprintf(full_path, sizeof(full_path), "%s/%.31s", IR_DIR, app->device_path);
         strlcpy(app->device_path, full_path, sizeof(app->device_path));
         furi_string_set_str(app->selected_file, full_path);
+        // A newly-created remote must not inherit an older layout with the same name.
+        char stale_layout[160];
+        int layout_len = snprintf(stale_layout, sizeof(stale_layout), "%s.layout", full_path);
+        if(layout_len > 0 && (size_t)layout_len < sizeof(stale_layout))
+            storage_common_remove(app->storage, stale_layout);
+        for(size_t i = 0; i < 5; i++) app->dpad_slots[i] = UINT32_MAX;
         app->remote_file_created = false;
         app->buttons_saved = 0;
         learn_start(app);
