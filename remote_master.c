@@ -225,6 +225,7 @@ static void learn_start(RemoteMaster* app) {
     infrared_worker_rx_enable_blink_on_receiving(app->worker, true);
     infrared_worker_rx_set_received_signal_callback(app->worker, infrared_received, app);
     app->screen = ScreenLearn;
+    view_dispatcher_switch_to_view(app->dispatcher, VIEW_MAIN);
     infrared_worker_rx_start(app->worker);
     refresh_view(app);
 }
