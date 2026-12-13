@@ -973,8 +973,7 @@ static void draw_move_button(Canvas* canvas, RemoteMaster* app) {
     canvas_draw_str(canvas, 5, 24, line);
     canvas_draw_rframe(canvas, 12, 28, 104, 26, 3);
     int preview_x = 18 + ((int)app->button_x[app->move_source] - 16) * 60 / 38;
-    int preview_y = 30 + ((int)app->button_y[app->move_source] % 20) * 0;
-    canvas_draw_rbox(canvas, preview_x, preview_y, 30, 12, 2);
+    canvas_draw_rbox(canvas, preview_x, 35, 30, 12, 2);
     canvas_set_color(canvas, ColorWhite);
     canvas_draw_str_aligned(canvas, preview_x + 15, 43, AlignCenter, AlignCenter, "KEY");
     canvas_set_color(canvas, ColorBlack);
