@@ -354,13 +354,10 @@ static bool main_input(InputEvent* event, void* context) {
         refresh_view(app);
         return true;
     case InputKeyLeft:
-        if(app->selected_item % 2 == 1) app->selected_item--;
-        else {
-            clear_signal_names(app);
-            show_home(app);
-            return true;
+        if(app->selected_item % 2 == 1) {
+            app->selected_item--;
+            refresh_view(app);
         }
-        refresh_view(app);
         return true;
     case InputKeyRight:
         if(app->selected_item % 2 == 0 && app->selected_item + 1 < app->signal_count)
