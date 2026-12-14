@@ -867,10 +867,10 @@ static void draw_home(Canvas* canvas, RemoteMaster* app) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str(canvas, 5, 23, "IR REMOTE CENTRE");
 
-    const char* labels[4] = {"IR LIBRARY", "LEARN IR", "MACROS", ""};
-    const int xs[3] = {4, 66, 4};
-    const int ys[3] = {26, 26, 43};
-    for(uint8_t i = 0; i < 3; i++) {
+    const char* labels[2] = {"IR LIBRARY", "LEARN IR"};
+    const int xs[2] = {4, 66};
+    const int ys[2] = {34, 34};
+    for(uint8_t i = 0; i < 2; i++) {
         if(app->selected_item == i) {
             canvas_set_color(canvas, ColorBlack);
             canvas_draw_rbox(canvas, xs[i], ys[i], 58, 13, 2);
@@ -1428,12 +1428,7 @@ static bool main_input(InputEvent* event, void* context) {
     if(app->screen == ScreenHome) {
         switch(event->key) {
         case InputKeyUp:
-            if(app->selected_item == 2) app->selected_item = 0;
-            refresh_view(app);
-            return true;
         case InputKeyDown:
-            if(app->selected_item < 2) app->selected_item = 2;
-            refresh_view(app);
             return true;
         case InputKeyLeft:
             if(app->selected_item == 1) app->selected_item = 0;
@@ -1450,8 +1445,6 @@ static bool main_input(InputEvent* event, void* context) {
                 refresh_view(app);
             } else if(app->selected_item == 1) {
                 request_device_name(app);
-            } else if(app->selected_item == 2) {
-                show_message(app, "COMING SOON", "Macro Studio is not\\nbuilt yet.");
             }
             return true;
         default:
